@@ -33,7 +33,8 @@ function limb(x,y,a,b,u,v,col,w){
  for(let k of [w,w-3]){let p=k===w?ink:col;rod(x,y,a,b,k,p);rod(a,b,u,v,k,p)}
 }
 function label(str,x,y,size,color=P.cream,depth=1,align='center',edge=3){
- c.save();c.textAlign=align;c.textBaseline='middle';c.font='bold '+size+'px p,monospace';c.lineJoin='miter';c.lineWidth=edge;c.strokeStyle='#140820'
+ if(size<13)edge=Math.min(edge,2)
+ c.save();c.textAlign=align;c.textBaseline='middle';c.font='bold '+size+'px p,monospace';c.lineJoin='round';c.lineWidth=edge;c.strokeStyle='#140820'
  let lines=String(str).split('\n'),gap=round(size*1.3),first=round(y-(lines.length-1)*gap/2),rx=round(x)
  for(let i=0;i<lines.length;i++){
   let ly=first+i*gap
@@ -147,7 +148,7 @@ function bgRoom(cold=true,warmth=0){
  skyGradient(cold?['#0a0e1e','#111b33','#1b2b47']:['#1a1024','#2b1a38','#452644'],0,Y)
  box(0,0,W,Y*.68,cold?'#1b2239':'#2b1b34')
  for(let x=0;x<W;x+=12)box(x,0,1,Y*.68,cold?'#222c47':'#352341')
- box(0,Y*.68,W,Y*.32,cold?'#101629':'#1a1026')
+ box(0,Y*.68,W,H-Y*.68,cold?'#101629':'#1a1026')
  for(let x=0;x<W;x++)box(x,Y*.68+sin(x*.2)*2,1,3,'#080b16')
  // Ventana con luz de luna o amanecer
  let wx=W*.62,wy=Y*.14,ww=W*.2,wh=Y*.4
@@ -168,18 +169,23 @@ function bgRoom(cold=true,warmth=0){
  box(bx-6,by-5,bw+12,5,'#38465a');box(bx-6,by-5,bw+12,1,'#8ea1b3')
  box(bx-6,by+Y*.13,bw+12,4,'#38465a');box(bx-6,by+Y*.12,bw+12,4,'#263344')
  box(bx,by+Y*.05,bw,7,'#435570');for(let i=0;i<bw;i+=16)box(bx+i,by+Y*.05+1,12,4,'#6b7f99')
- box(bx+bw-8,by-32,3,32,'#5b6a7d');box(bx+bw-24,by-28,bw+18,4,'#5b6a7d')
+ box(bx+2,by+Y*.05-7,36,8,'#8ea1b3');box(bx+4,by+Y*.05-5,32,3,'#dbe6f2')
+ box(bx-6,by-32,3,32,'#5b6a7d');box(bx+bw+3,by-32,3,32,'#5b6a7d');box(bx-6,by-32,bw+12,4,'#5b6a7d')
 }
 function hugSilhouette(x,y,a=1){
  c.save();c.globalAlpha=a
  glow(x,y,46,'#ffd09a66')
- oval(x-6,y-16,8,11,'#5a2c47');oval(x-6,y-35,6,7,'#5a2c47') // madre
- oval(x+7,y-14,5,8,'#7a4560');oval(x+7,y-31,4,5,'#7a4560')  // hermana
- limb(x-6,y-20,x+2,y-18,x+7,y-22,'#5a2c47',5)
- limb(x+7,y-18,x+2,y-18,x-6,y-20,'#7a4560',4)
+ // Madre abrazando a la hermana, de espaldas en la puerta iluminada
+ poly('#5a2c47',x-17,y+2,x+1,y+2,x-3,y-40,x-13,y-40)
+ oval(x-8,y-58,8,9,'#5a2c47');oval(x-8,y-57,6,7,'#6e3a56')
+ poly('#7a4560',x+4,y+2,x+19,y+2,x+15,y-26,x+7,y-26)
+ oval(x+11,y-40,6,7,'#7a4560');oval(x+11,y-39,5,5,'#8a5570')
+ limb(x-8,y-42,x+4,y-36,x+17,y-29,'#5a2c47',5)
+ limb(x+11,y-30,x+2,y-34,x-8,y-37,'#7a4560',4)
+ box(x+16,y-24,2,20,'#ffd09a55')
  c.restore()
 }
-function bgPark(warm=true,desat=0){
+function bgPark(warm=true,desat=0,off=0){
  let stops=warm?['#1a1030','#49235f','#a34b7b','#f5a08e']:['#101424','#232b3e','#465067','#778297']
  skyGradient(stops,0,Y*.7)
  starsField(45,Y*.4,1-desat*.5)
@@ -192,20 +198,25 @@ function bgPark(warm=true,desat=0){
  box(x,y,1,Y-y,col)
  }
  }
- let g=c.createLinearGradient(0,Y*.62,0,Y)
+ let g=c.createLinearGradient(0,Y*.62,0,H)
  g.addColorStop(0,warm?'#352544':'#252b3a');g.addColorStop(1,warm?'#160d26':'#121722')
- box(0,Y*.62,W,Y*.38,g)
+ box(0,Y*.62,W,H-Y*.62,g)
  for(let i=0;i<W;i++)box(i,Y*.62+sin(i*.08)*2,1,3,'#0b0918')
- // Farolas y árboles
- for(let x=90;x<W;x+=230){
- box(x,Y*.66,3,Y*.34-12,'#171226')
- glow(x+1,Y*.6,34,warm?'#ffbd8466':'#a8c4da44')
- box(x-4,Y*.6-6,9,10,'#1d1730');box(x-2,Y*.6-4,5,6,'#ffdfad')
- for(let j=0;j<5;j++)pine(x+120+(j%2)*11,Y*.66,32+j*7,warm?'#1b1230':'#161c2c')
+ // Farolas del sendero y pinos lejanos, con parallax según el avance
+ let lampOff=-((off*.35)%230)
+ for(let x=lampOff;x<W+40;x+=230){
+ box(x,Y-106,3,108,'#171226')
+ glow(x+1,Y-110,34,warm?'#ffbd8466':'#a8c4da44')
+ box(x-4,Y-117,9,10,'#1d1730');box(x-2,Y-115,5,6,'#ffdfad')
  }
- // Banco
- let bx=W*.38,by=Y*.76
- box(bx,by,86,5,'#3b2440');box(bx,by-14,86,5,'#3b2440');box(bx+6,by+5,4,22,'#1d142a');box(bx+76,by+5,4,22,'#1d142a')
+ let pineOff=-((off*.55)%156)
+ for(let x=pineOff;x<W+60;x+=156)for(let j=0;j<3;j++)pine(x+j*23,Y*.66,28+j*9+(j%2)*6,warm?'#1b1230':'#161c2c')
+ // Banco apoyado en el suelo, que pasa una sola vez por tramo
+ let bx=W+90-(off%(W+340)),by=Y-44
+ if(bx>-140){
+ box(bx,by,86,5,'#3b2440');box(bx,by-15,86,5,'#3b2440');box(bx+6,by+5,4,40,'#1d142a');box(bx+76,by+5,4,40,'#1d142a')
+ box(bx+6,by-15,5,15,'#2c1c34');box(bx+76,by-15,5,15,'#2c1c34')
+ }
  for(let i=0;i<11;i++){
  let lx=((i*173+t*(22+desat*14))%W+W)%W,ly=((i*97+t*34)%H+H)%H
  box(lx,ly,2,1,warm?'#ff9fa8':'#8a95a8')
@@ -223,14 +234,16 @@ function bgStation(night=true){
  }
  }
  // Andén y vías
- box(0,Y*.64,W,Y*.36,'#20152e')
+ box(0,Y*.64,W,H-Y*.64,'#20152e')
  box(0,Y*.64,W,4,'#9b6f8a');box(0,Y*.68,W,3,'#4b2b4c')
  for(let x=0;x<W;x+=26)box(x,Y*.72,16,2,'#3c2a3e')
  box(0,Y*.85,W,3,'#5c4a5a');box(0,Y*.9,W,3,'#5c4a5a')
  for(let x=0;x<W;x+=14)box(x,Y*.85,10,6,'#2c1e32')
  // Techo y reloj de estación
- box(W*.1,Y*.16,W*.35,5,'#180e26');box(W*.11,Y*.16,4,Y*.48,'#180e26');box(W*.44,Y*.16,4,Y*.48,'#180e26')
+ box(W*.1,Y*.16,W*.35,8,'#180e26');box(W*.11,Y*.16,4,Y*.48,'#180e26');box(W*.44,Y*.16,4,Y*.48,'#180e26')
+ rod(W*.11,Y*.30,W*.22,Y*.17,3,'#180e26');rod(W*.44,Y*.30,W*.33,Y*.17,3,'#180e26')
  let cx=W*.28,cy=Y*.35
+ box(cx-1,Y*.16+5,2,cy-15-(Y*.16+5),'#180e26')
  oval(cx,cy,15,15,'#180e26');oval(cx,cy,12,12,'#f6e2c8')
  box(cx,cy,1,8,'#2a1630');box(cx,cy,6,1,'#2a1630')
  // Banco
@@ -240,15 +253,15 @@ function bgStation(night=true){
  let tx=W*.8
  box(tx,Y*.58,W*.28,Y*.07,'#160e24');for(let i=0;i<4;i++)box(tx+14+i*46,Y*.6,26,10,'#ffd6a455')
 }
-function bgShore(dawn=true){
+function bgShore(dawn=true,off=0){
  bgCalmSea(dawn?1:0)
  let sy=Y*.78
  for(let x=0;x<W;x++){
- let y=sy+sin(x*.03)*6+sin(x*.09)*2
+ let y=sy+sin((x+off*.25)*.03)*6+sin((x+off*.4)*.09)*2
  box(x,y,1,H-y,dawn?'#5c3a52':'#2b1c38')
  if(x%7===0)box(x,y,2,1,dawn?'#ffc89e':'#a76e8c')
  }
- for(let i=0;i<36;i++)box(rnd()*W,sy+4+rnd()*30,1+rnd()*4,1,'#fff2e288')
+ for(let i=0;i<36;i++)box(((i*173.3+off*.85)%W+W)%W,sy+4+(i*47)%30,1+(i%4),1,'#fff2e288')
  // Faro lejano
  let fx=W*.88,fy=Y*.56
  box(fx,fy,10,56,'#2a1738');box(fx-2,fy-10,14,10,'#4a2448');box(fx+1,fy-7,8,5,'#ffe3aa')
@@ -419,7 +432,7 @@ function character(who,x,y,z,running=false,opt={}){
  let sq=opt.land||0
  c.scale(z*(1+sq*.06),z*(1-sq*.09))
  if(opt.spin){c.translate(0,-30);c.rotate(-PI*2*(1-opt.spin));c.translate(0,30)}
- if(opt.alpha)c.globalAlpha=opt.alpha
+ if(opt.alpha!=null)c.globalAlpha=opt.alpha
  if(running&&pose==='stand')c.translate(0,round(bob))
  // Piernas (quietas y recogidas cuando va sentado en el barco)
  if(!seated)for(let side of [-1,1]){

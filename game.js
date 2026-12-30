@@ -1,5 +1,6 @@
 const $=id=>document.getElementById(id),canvas=$('screen'),ctx=canvas.getContext('2d'),main=document.querySelector('main')
-let W,H=320,Y=320,seed,c=ctx,t=0,clock=0,dist=0,life=3,score=0,objects=[],fx=[],air=0,vy=0,jumps=0,hurt=0
+let W,H=360,Y=320,seed,c=ctx,t=0,clock=0,dist=0,life=3,score=0,objects=[],fx=[],air=0,vy=0,jumps=0,hurt=0,stars=[]
+const TYPE_CPS=34
 const action=$('action'),interactBtn=$('interact'),pause=$('pause'),bgm=$('bgm')
 const BGM_VOL=0.16
 const round=Math.round,{sin,cos,PI}=Math,limit=x=>Math.max(0,Math.min(1,x)),smooth=x=>limit(x)**2*(3-2*limit(x))
@@ -8,8 +9,8 @@ const coarse=matchMedia('(pointer:coarse)').matches
 const SAVEKEY='arlen_fenix_save_v1'
 const playerX=()=>Math.min(166,W*.23)
 
-let mode='menu',nodeIdx=0,cpDist=0,beatIdx=0,caption=null,toast=null,reading=null,nearObj=null,spin=0,jumpBuf=0,land=0
-let data={secrets:[],letters:[],cpNode:0,cpDist:0,score:0},audio,on=true,beat=0,flash=0,last=0
+let mode='menu',nodeIdx=0,cpDist=0,beatIdx=0,caption=null,toast=null,reading=null,nearObj=null,spin=0,jumpBuf=0,land=0,firedCaps=new Set()
+let data={secrets:[],letters:{},cpNode:0,cpDist:0,score:0,cpScore:0},audio,on=true,flash=0,last=0
 const totalSecrets=STORY.reduce((n,s)=>n+(s.secrets?s.secrets.length:0),0)
 
 function saveGame(){
@@ -18,11 +19,20 @@ function saveGame(){
 function loadGame(){
  try{let s=JSON.parse(localStorage.getItem(SAVEKEY)||'null');return s&&typeof s.nodeIdx==='number'?s:null}catch{return null}
 }
-function fresh(){data={secrets:[],letters:[],cpNode:0,cpDist:0,score:0};nodeIdx=0;cpDist=0;score=0;life=3}
+function normData(d){
+ let out={secrets:[],letters:{},cpNode:0,cpDist:0,score:0,cpScore:0}
+ if(d&&typeof d==='object'){
+  if(Array.isArray(d.secrets))out.secrets=d.secrets.filter(x=>typeof x==='string')
+  if(d.letters&&typeof d.letters==='object'&&!Array.isArray(d.letters))out.letters=d.letters
+  out.score=+d.score||0;out.cpScore=+d.cpScore||0
+ }
+ return out
+}
+function fresh(){data=normData(null);nodeIdx=0;cpDist=0;score=0;life=3}
 function resume(){
  let s=loadGame()
  if(!s){fresh();enterNode(0);return}
- data=s.data||{secrets:[],letters:[],cpNode:0,cpDist:0,score:0}
+ data=normData(s.data)
  score=data.score||0;life=3
  enterNode(Math.min(s.nodeIdx,STORY.length-1),s.cpDist||0)
 }
@@ -38,7 +48,12 @@ function resize(){
  const width=Math.max(innerWidth,innerHeight),height=Math.min(innerWidth,innerHeight)
  main.style.width=width+'px';main.style.height=height+'px'
  W=round(H*width/height)
- canvas.width=W;canvas.height=H;ctx.imageSmoothingEnabled=false
+ // Canvas en píxeles de dispositivo (hasta 2x) y mundo virtual escalado con transform:
+ // el texto queda nítido en cualquier pantalla en vez de estirarse con nearest-neighbour.
+ let dpr=Math.min(window.devicePixelRatio||1,2),sc=height*dpr/H
+ canvas.width=Math.max(1,round(W*sc));canvas.height=Math.max(1,round(H*sc))
+ if(ctx.setTransform)ctx.setTransform(sc,0,0,sc,0,0)
+ ctx.imageSmoothingEnabled=false
 }
 function unlock(){
  if(on){bgm.volume=BGM_VOL;bgm.play().catch(()=>{})}
@@ -51,19 +66,6 @@ function tone(f,len,gain=.06,delay=0,to=f){
  o.frequency.setValueAtTime(f,a);o.frequency.exponentialRampToValueAtTime(to,a+len)
  g.gain.setValueAtTime(gain,a);g.gain.exponentialRampToValueAtTime(.0001,a+len)
  o.connect(g);g.connect(audio.destination);o.start(a);o.stop(a+len)
-}
-const MELODIES=[
- [262,330,392,330,294,349,440,349,220,262,330,262,196,247,294,247],
- [196,233,294,233,175,220,262,220,165,196,247,196,147,175,220,175],
- [233,294,349,294,196,247,294,247,175,220,262,220,165,196,233,196],
- [294,349,440,349,262,330,392,330,220,294,349,294,196,262,330,294]
-]
-function music(act=0){
- return
- if(t<beat||!on)return
- beat=t+.42
- let m=MELODIES[act]||MELODIES[0],i=Math.floor(clock/.42)%m.length
- tone(m[i],1.25,.028);if(!(i%4))tone(m[i]/2,2.1,.06)
 }
 $('sound').onclick=()=>{
  on=!on
@@ -86,18 +88,22 @@ function burst(x,y,col,n){
  }}
 
 function enterNode(i,startDist=0){
- nodeIdx=i;clock=0;beatIdx=0;caption=null;nearObj=null;reading=null;air=vy=jumps=hurt=spin=jumpBuf=land=0;objects=[];fx=[]
+ nodeIdx=i;clock=0;beatIdx=0;caption=null;toast=null;nearObj=null;reading=null;air=vy=jumps=hurt=spin=jumpBuf=land=0;objects=[];fx=[];firedCaps=new Set()
  let n=STORY[i]
  if(n.type==='play'){
   mode='play';dist=startDist;cpDist=startDist;life=3;hurt=.7
-  objects=(n.objects||[]).map(([type,x,h,id])=>({type,x,h,id,used:false}))
+  if(startDist>0&&data.cpScore!=null)score=data.cpScore;else data.cpScore=score
+  for(let tr of n.triggers||[])if(tr.at<=startDist)firedCaps.add(tr.at)
+  let inter={};for(let it of n.interactables||[])inter[it.id]=it
+   objects=(n.objects||[]).map(([type,x,h,id])=>({type,x,h,id,used:false,...(type==='letter'?inter[id]||{}:{})}))
   for(let [x,h] of n.wisps||[])objects.push({type:'wisp',x,h,phase:x*.013,ox:0,oy:0,used:false})
   button('');pause.hidden=false;interactButton('')
-  if(n.intro)toastMsg(n.intro)
+  if(n.intro&&startDist===0)toastMsg(n.intro)
   saveGame()
  }else{
   mode='scene';dist=0;button('');pause.hidden=true;interactButton('')
   if(n.beats&&n.beats.length)beatIdx=0
+  saveGame()
  }
 }
 function nextNode(){
@@ -107,8 +113,8 @@ function nextNode(){
 function sceneAdvance(){
  let n=STORY[nodeIdx],b=n.beats[beatIdx]
  if(b){
-  let chars=Math.floor(Math.max(0,clock-b.at)*30)
-  if(chars<b.text.length){clock=b.at+b.text.length/30+.05;return}
+  let chars=Math.floor(Math.max(0,clock-b.at)*TYPE_CPS)
+  if(chars<b.text.length){clock=b.at+b.text.length/TYPE_CPS+.05;return}
   if(beatIdx+1<n.beats.length){beatIdx++;clock=n.beats[beatIdx].at;return}
  }
  nextNode()
@@ -134,16 +140,20 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='pl
 function jump(){
  if(mode!=='play')return
  if(jumps>=2){jumpBuf=.14;return}
- vy=jumps?355:370;jumps++
+ vy=jumps?360:378;jumps++;pressT=t
  if(jumps===2)spin=1
  tone(jumps===1?245:369,.22,.06,0,850)
  burst(playerX(),Y-air-4,jumps===1?'#fd99ac':'#f8d596',8)
 }
+let pressT=-9
+function jumpCut(){if(mode==='play'&&vy>260&&t-pressT>.12)vy*=.55}
+canvas.onpointerup=()=>jumpCut()
+addEventListener('keyup',e=>{if(['Space','ArrowUp','KeyW'].includes(e.code))jumpCut()})
 canvas.onpointerdown=e=>{
  e.preventDefault();unlock()
  if(mode==='menu'&&loadGame()){
   let mx=e.clientX/window.innerWidth*W,my=e.clientY/window.innerHeight*H,w=W*.36
-  if(mx>W/2-w/2&&mx<W/2+w/2&&my>H*.66&&my<H*.66+34){fresh();enterNode(0);return}
+  if(mx>W/2-w/2&&mx<W/2+w/2&&my>H*.70&&my<H*.70+32){fresh();enterNode(0);return}
  }
  if(mode==='play')jump()
  else if(mode==='scene')sceneAdvance()
@@ -173,20 +183,20 @@ function openReading(o){
 }
 function advance(dt){
  t+=dt
- if(toast){toast.age+=dt;if(toast.age>5)toast=null}
+ if(toast){toast.age+=dt;if(toast.age>4)toast=null}
  if(flash>0)flash=Math.max(0,flash-dt*2.8)
  for(let f of fx){f.age+=dt;f.dy+=225*dt;f.x+=f.dx*dt;f.y+=f.dy*dt}
  fx=fx.filter(f=>f.age<.57)
  if(mode==='scene'){
   clock+=dt
-  let n=STORY[nodeIdx];music(n.act)
+  let n=STORY[nodeIdx]
   if(n.id==='ashes'||n.id==='phoenix')flash=(sin(t*1.3)> .985)?1:flash
   if(clock>=n.clockMax)nextNode()
   return
  }
  if(mode!=='play')return
  let n=STORY[nodeIdx]
- clock+=dt;music(n.act)
+ clock+=dt
  spin=Math.max(0,spin-dt*3.4);jumpBuf=Math.max(0,jumpBuf-dt);land=Math.max(0,land-dt*5)
  const speed=158+dist/240
  dist+=dt*speed;hurt=Math.max(0,hurt-dt)
@@ -197,11 +207,11 @@ function advance(dt){
   if(jumpBuf){jumpBuf=0;jump()}
  }
  for(let p of n.checkpoints||[]){
-  if(dist>=p&&cpDist<p){cpDist=p;data.cpNode=nodeIdx;data.cpDist=p;saveGame();toastMsg('Farol encendido · progreso guardado');tone(587,.3,.07);tone(880,.5,.06,.1)}
+  if(dist>=p&&cpDist<p){cpDist=p;data.cpNode=nodeIdx;data.cpDist=p;data.cpScore=score;saveGame();toastMsg('Farol encendido · progreso guardado');tone(587,.3,.07);tone(880,.5,.06,.1)}
  }
  for(let tr of n.triggers||[]){
-  if(dist>=tr.at&&(!caption||caption.id!==tr.at)){
-   caption={id:tr.at,who:tr.who,text:tr.text,age:0}
+  if(dist>=tr.at&&!firedCaps.has(tr.at)){
+   firedCaps.add(tr.at);caption={id:tr.at,who:tr.who,text:tr.text,age:0}
   }
  }
  if(caption){caption.age+=dt;if(caption.age>5.6)caption=null}
@@ -216,11 +226,11 @@ function advance(dt){
   }else if(o.type==='letter'){
    if(Math.abs(dx)<36&&air<110)nearObj=o
   }else if(o.type==='wisp'){
-   o.ox=sin(t*1.7+o.phase)*5;o.oy=sin(t*3.2+o.phase)*6
+   o.ox=sin(t*1.7+o.phase)*5;o.oy=-sin(t*3.2+o.phase)*6
    if(!hurt&&Math.hypot(o.x+o.ox-dist,o.h+o.oy-(air+24))<21){
     life--;hurt=1.4;tone(218,.5,.19,0,54)
     burst(playerX()+o.ox,Y-o.h-o.oy,'#ff1649',18)
-    if(!life){mode='lost';pause.hidden=true;failTime=0;button('Reintentar',58);return}
+    if(!life){mode='lost';pause.hidden=true;button('Reintentar',58);return}
    }
   }
  }
@@ -235,48 +245,50 @@ function advance(dt){
  }
  if(dist>=n.len){nextNode()}
 }
-let failTime=0
 function love(){return Math.min(100,score*2+data.secrets.length*3+Object.keys(data.letters).length*2)}
 function drawBG(kind,node){
  seed=3434;stars=[]
  switch(kind){
   case 'roomCold':bgRoom(true,0);break
   case 'roomWarm':bgRoom(false,1);break
-  case 'parkWarm':bgPark(true,node&&node.fadeWarm?smooth((dist-2500)/2000):0);break
-  case 'parkCold':bgPark(false,.9);break
+  case 'parkWarm':bgPark(true,node&&node.fadeWarm?smooth((dist-2500)/2000):0,dist);break
+  case 'parkCold':bgPark(false,.9,dist);break
   case 'station':bgStation(true);break
   case 'storm':bgStorm(0,flash);break
   case 'calmSea':bgCalmSea(0);break
-  case 'shore':bgShore(true);break
+  case 'shore':bgShore(true,dist);break
   default:bgCalmSea(0)
  }
 }
 function drawProps(node){
  const p=node.props||[],m=W/2
  for(let v of p){
-  if(v==='childWindow'){windowObject(W*.62,Y*.14,smooth((clock-2.5)/3));character('arlen',W*.42,Y*.02,.34,false,{pose:'sit',mood:'calm',phase:1})}
-  if(v==='childBed'){character('alex',W*.38,Y*.41,.36,false,{pose:'sit',mood:'sad',phase:2})}
+  if(v==='childWindow'){character('arlen',W*.68,Y*.06,1.4,false,{mood:(STORY[nodeIdx].beats[beatIdx]||{}).mood||'calm',phase:1})}
+  if(v==='childBed'){character('alex',W*.38,Y*.31,.5,false,{pose:'sit',mood:'sad',phase:2})}
   if(v==='hug'){
    let a=smooth((clock-7)/1.2)*(1-smooth((clock-11.5)/2))
    hugSilhouette(W*.21,Y*.42,a)
-   if(clock>7.5&&clock<12.5)character('alex',W*.38,Y*.41,.36,false,{pose:'reach',mood:'cry',phase:2})
+   if(clock>7.5&&clock<12.5)character('alex',W*.38,Y*.31,.5,false,{pose:'reach',mood:'cry',phase:2})
   }
+  if(v==='metalBed'){character('alex',W*.38,Y*.31,.5,false,{pose:'sit',mood:'sad',phase:2})}
   if(v==='windows'){
+   box(W*.06,Y*.10,W*.88,Y*.58,'#1d1132');box(W*.06,Y*.10,W*.88,5,'#3a2358');poly('#160a28',W*.04,Y*.10,W*.5,Y*.02,W*.96,Y*.10)
+   box(W*.46,Y*.52,W*.09,Y*.16,'#12081f');box(W*.46,Y*.52,W*.09,3,'#6e4a86')
    for(let i=0;i<5;i++)windowObject(W*(.12+i*.17),Y*.18,smooth((clock-2)/4-i*.45))
-   character('arlen',W*.4,Y*.05,.56,false,{mood:'smile',phase:2})
-   character('alex',W*.6,Y*.05,.56,false,{mood:'calm',phase:0})
-   for(let i=0;i<6;i++){let a=smooth((clock-3.2)*1.4-i*.5);if(a>0)glow(W*(.24+i*.11),Y*.34,a*28,'#ffd69e66')}
+   character('arlen',W*.4,Y*.05,1.35,false,{mood:'smile',phase:2})
+   character('alex',W*.6,Y*.05,1.35,false,{mood:'calm',phase:0})
+   
   }
   if(v==='question'){
    let rainA=smooth((clock-7)/2)
    if(rainA>0)rainLayer(round(W*.35*rainA),.3*rainA)
-   character('arlen',W*.38,Y*.06,.62,false,{mood:clock>9?'cry':'sad',phase:0})
-   character('alex',W*.62,Y*.06,.62,false,{mood:'numb',phase:2})
-   if(clock>=7&&clock<10.5){label('«No sé.»',W*.62,Y*.42,Math.min(28,W/16),'#ffd69e',2);c.save();c.globalAlpha=.6;box(W*.49,Y*.56,2,Y-20,'#9776bc');c.restore()}
+   character('arlen',W*.38,Y*.06,1.12,false,{mood:clock>9?'cry':'sad',phase:0})
+   character('alex',W*.62,Y*.06,1.12,false,{mood:'numb',phase:2})
+   if(clock>=7&&clock<10.5){c.save();c.globalAlpha=.6;box(W*.49,Y*.56,2,Y-20,'#9776bc');c.restore()}
   }
   if(v==='fallPhoenix'){
    let f=smooth(clock/8)
-   character('arlen',W*.34,Y*.06,.56,false,{mood:'cry',alpha:1-f*.85,phase:0})
+   character('arlen',W*.34,Y*.06,1.2,false,{mood:'cry',alpha:1-f*.85,phase:0})
    phoenix(W*.62,Y*.52-f*50,.95+f*.35,0,f)
    emberField(40,.9)
   }
@@ -287,35 +299,35 @@ function drawProps(node){
   }
   if(v==='fourteen'){
    let a=smooth((clock-2)/2)
-   character('alex',W*.28,Y*.05,.6,false,{mood:'sad',phase:0})
-   character('alex',W*.66,Y*.05,.58,false,{mood:'calm',alpha:a*.85,phase:1})
+   character('alex',W*.28,Y*.05,1.3,false,{mood:'sad',phase:0})
+   character('alex',W*.66,Y*.05,1.25,false,{mood:'calm',alpha:a*.85,phase:1})
    // Dos manos tomadas en la distancia
    let hx=W*.55,hy=Y*.72
    limb(hx-16,hy,hx-4,hy+3,hx+6,hy,'#c77b82',6);limb(hx+18,hy,hx+6,hy+3,hx-4,hy,'#f8c6b5',6)
    for(let i=0;i<7;i++)letterObject(W*(.35+i*.08),Y*.4+sin(t*2+i)*6,false)
   }
   if(v==='numbAlex'){
-   character('alex',W*.48,Y*.05,.68,false,{mood:'numb',phase:0})
+   character('alex',W*.48,Y*.05,1.4,false,{mood:'numb',phase:0})
    rainLayer(round(W*.3),.28)
    for(let i=0;i<4;i++)box(W*(.3+i*.14),Y*.86,2,3,'#9ec2d855')
   }
   if(v==='twoBoats'){
-   let a=smooth(clock/5)
-   boat(W*.28+a*W*.07,Y*.78,-.04+sin(t*2)*.02,t*2)
-   boat(W*.72-a*W*.07,Y*.78,.04+sin(t*2+1)*.02,t*2+1)
-   character('arlen',W*.28+a*W*.07,Y*.78,.48,false,{pose:'sit',mood:'sad',phase:0})
-   character('alex',W*.72-a*W*.07,Y*.78,.48,false,{pose:'sit',mood:'sad',phase:2})
-   letterObject(W*.5,Y*.58+sin(t*2)*3,true)
+   let a=smooth(clock/5),by2=Y*.66,rowL=t*2.2,rowR=t*2.2+1
+   boat(W*.28+a*W*.07,by2,-.04+sin(t*2)*.02,rowL)
+   boat(W*.72-a*W*.07,by2,.04+sin(t*2+1)*.02,rowR)
+   character('arlen',W*.28+a*W*.07,Y-by2-4,.55,false,{pose:'row',row:rowL,mood:'sad',phase:0})
+   character('alex',W*.72-a*W*.07,Y-by2-4,.55,false,{pose:'row',row:rowR,mood:'sad',phase:2})
+   letterObject(W*.5,Y*.48+sin(t*2)*3,true)
   }
   if(v==='finalPhoenix'){
    let f=smooth(clock/7)
    phoenix(W*.5,Y*.74-f*140,1+f*.55,2,1)
    featherField(26,.85)
-   character('arlen',W*.5,Y*.78,.5,false,{mood:'smile',alpha:1-smooth((clock-2)/2.5),phase:0})
+   character('arlen',W*.5,Y*.22,.62,false,{mood:'smile',alpha:1-smooth((clock-2)/2.5),phase:0})
   }
   if(v==='ending'){
-   character('arlen',W*.38,Y*.05,.64,false,{mood:'smile',phase:0})
-   if(data.secrets.length>=totalSecrets-2)character('alex',W*.66,Y*.05,.64,false,{mood:'calm',phase:2,alpha:.9})
+   character('arlen',W*.38,Y*.05,1.3,false,{mood:'smile',phase:0})
+   if(data.secrets.length>=totalSecrets-2)character('alex',W*.66,Y*.05,1.3,false,{mood:'calm',phase:2,alpha:.9})
    featherField(18,.6)
    glow(W*.5,Y*.45,90,'#ffd69e33')
   }
@@ -333,34 +345,41 @@ function wrapText(str,maxW,fs){
 function drawLines(lines,x,y,fs,gap,color='#fff2e2',max=4){
  for(let i=0;i<Math.min(lines.length,max);i++)label(lines[i],round(x),round(y+i*gap),fs,color,1,'left',2)
 }
+function fitLabel(str,x,y,maxSize,maxW,color,depth=1,align='center',edge=3){
+ let size=maxSize
+ c.font='bold '+size+'px p,monospace'
+ while(size>9&&Math.max(...String(str).split('\n').map(l=>c.measureText(l).width))>maxW){size--;c.font='bold '+size+'px p,monospace'}
+ label(str,x,y,size,color,depth,align,edge)
+}
 function dialogueBox(who,text,alpha=1){
  if(!text)return
  c.save();c.globalAlpha=alpha
- let x=W*.06,w=W*.88,y=H*.66,h=H*.30
+ let x=W*.06,w=W*.88,tx=who?x+60:x+18,tw=who?w-76:w-36
+ let b=STORY[nodeIdx].beats[beatIdx],chars=Math.min(text.length,Math.floor(Math.max(0,clock-b.at)*TYPE_CPS))
+ let fs=Math.max(13,Math.min(17,round(H/21))),full=wrapText(text,tw,fs)
+ while(full.length>3&&fs>12){fs--;full=wrapText(text,tw,fs)}
+ let gap=round(fs*1.4),padTop=who?30:16,h=padTop+full.length*gap+10,y=H-h-30
  framePanel(x,y,w,h,'#100922f2','#9776bc')
- let fs=Math.max(11,Math.min(15,round(W/34))),gap=round(fs*1.48)
  if(who){
-  let px=x+28,py=y+h/2
-  c.save();c.beginPath();c.rect(px-22,y+8,44,h-16);c.clip()
-  portrait(who,STORY[nodeIdx]&&STORY[nodeIdx].beats?(STORY[nodeIdx].beats[beatIdx]||{}).mood:'calm',px,py,1.2)
+  let px=x+28,py=y+h/2+4
+  c.save();c.beginPath();c.rect(px-24,y+4,48,h-8);c.clip()
+  portrait(who,STORY[nodeIdx]&&STORY[nodeIdx].beats?(STORY[nodeIdx].beats[beatIdx]||{}).mood:'calm',px,py,1)
   c.restore()
-  label(who==='alex'?'Alex':'Arlen',px,y+16,10,'#ff9db4',0)
+  label(who==='alex'?'Alex':'Arlen',px,y+14,10,'#ff9db4',0)
  }
- let tx=who?x+60:x+18,tw=who?w-76:w-36
- let b=STORY[nodeIdx].beats[beatIdx],chars=Math.min(text.length,Math.floor(Math.max(0,clock-b.at)*32))
- let lines=wrapText(text.slice(0,chars),tw,fs)
- drawLines(lines,tx,y+22,fs,gap,'#fff2e2',4)
+ drawLines(wrapText(text.slice(0,chars),tw,fs),tx,y+padTop,fs,gap,'#fff2e2',4)
  c.restore()
 }
 function captionBox(){
  if(!caption)return
- let x=W*.08,w=W*.84,y=H*.1,h=H*.17
+ let x=W*.08,w=W*.84
+ let fs=Math.max(12,Math.min(16,round(H/22))),full=wrapText(caption.text,w-28,fs)
+ while(full.length>2&&fs>11){fs--;full=wrapText(caption.text,w-28,fs)}
+ let gap=round(fs*1.4),y=toast?138:94,h=38+full.length*gap
  framePanel(x,y,w,h,'#100922e8','#ff9db4')
- let fs=Math.max(11,Math.min(15,round(W/34))),gap=round(fs*1.45)
- label(caption.who==='alex'?'Alex':'Arlen',x+14,y+14,10,'#ff9db4',0,'left')
- let chars=Math.min(caption.text.length,Math.floor(caption.age*32))
- let lines=wrapText(caption.text.slice(0,chars),w-28,fs)
- drawLines(lines,x+12,y+32,fs,gap,'#fff2e2',3)
+ label(caption.who==='alex'?'Alex':'Arlen',x+14,y+13,10,'#ff9db4',0,'left')
+ let chars=Math.min(caption.text.length,Math.floor(caption.age*TYPE_CPS))
+ drawLines(wrapText(caption.text.slice(0,chars),w-28,fs),x+14,y+30,fs,gap,'#fff2e2',3)
 }
 function hud(node){
  let x=round(W*.05),w=Math.min(155,W*.28)
@@ -369,8 +388,8 @@ function hud(node){
  box(x-2,36,w+4,14,'#f8b3d5');box(x-1,37,w+2,12,ink)
  box(x+1,39,(w-2)*love()/100,8,'#f6235c');box(x+1,39,(w-2)*love()/100,3,'#ff8da5')
  for(let i=0;i<3;i++)heart(x+8+i*21,67,1.25,i<life)
- label('Secretos  '+data.secrets.length+'/'+totalSecrets,W*.95,25,12,'#ffd69e',1,'right',2)
- label(ACTS[node.act],W*.95,43,11,'#ffb3d5',1,'right',2)
+ label('Secretos  '+data.secrets.length+'/'+totalSecrets,W*.83,25,12,'#ffd69e',1,'right',2)
+ label(ACTS[node.act],W*.83,43,11,'#ffb3d5',1,'right',2)
  let width=W*.46,a=(W-width)/2
  box(a,H-16,width,4,'#493556');box(a,H-16,width*dist/node.len,4,'#e32e63')
  heart(a+width*dist/node.len,H-14,1.1)
@@ -384,7 +403,7 @@ function drawScene(node){
  if(b&&b.big){
   let a=smooth((clock-b.at)*2.5)*(1-smooth((clock-b.at-3.6)/1))
   c.save();c.globalAlpha=a
-  label(b.big,W/2,H*.38,Math.min(34,W/13),'#ff416a',3,'center',5)
+  fitLabel(b.big,W/2,H*.38,Math.min(34,W/13),W*.92,'#ff416a',3,'center',5)
   c.restore()
  }
  if(b&&b.text)dialogueBox(b.who,b.text)
@@ -394,7 +413,7 @@ function drawScene(node){
 function drawPlay(node){
  drawBG(node.bg,node)
  if(node.fadeWarm){let f=smooth((dist-2500)/2000)*.4;c.save();c.globalAlpha=f;box(0,0,W,H,'#202b3d');c.restore()}
- for(let p of node.checkpoints||[]){let sx=p-dist;if(sx>-40&&sx<W+40)lantern(sx,Y-(node.boat?42:50),dist>=p)}
+ for(let p of node.checkpoints||[]){let sx=p-dist;if(sx>-40&&sx<W+40)lantern(sx,Y-12,dist>=p)}
  for(let sec of node.secrets||[]){
   if(data.secrets.includes(sec.id))continue
   let sx=sec.x-dist
@@ -415,7 +434,7 @@ function drawPlay(node){
   boat(px,by,sin(t*2.1)*.025+limit(-vy/1200)*.05,row)
   character(node.player,px,air+6+sin(t*2.4)*2,.55,false,{pose:'row',row,spin,mood,alpha:blink})
  }else{
-  character(node.player,px,air,.61,true,{spin,land,mood,alpha:blink})
+  character(node.player,px,air,.61,true,{spin,land,air,mood,alpha:blink})
  }
  if(nearObj&&!nearObj.used){
   let sx=px+nearObj.x-dist
@@ -424,16 +443,19 @@ function drawPlay(node){
  hud(node)
  captionBox()
  if(hurt>1.18){c.globalAlpha=hurt-1.18;box(0,0,W,H,'#ff0a3a');c.globalAlpha=1}
- if(mode==='lost'){box(0,0,W,H,'#0a061bad');label('El olvido te alcanzó',W/2,H*.4,Math.min(30,W/12),'#ff6989',3);label('Tus faroles siguen encendidos',W/2,H*.48,14,'#ffd69e',1)}
+ if(mode==='lost'){box(0,0,W,H,'#0a061bad');fitLabel('El olvido te alcanzó',W/2,H*.4,30,W*.9,'#ff6989',3);label('Tus faroles siguen encendidos',W/2,H*.48,14,'#ffd69e',1)}
  if(mode==='pause'){box(0,0,W,H,'#0a061bad');label('Pausa',W/2,H*.4,Math.min(34,W/12),'#ff6989',3)}
 }
 function drawLetter(){
  box(0,0,W,H,'#070512e0')
- let w=Math.min(W*.78,470),h=Math.min(H*.72,280),x=(W-w)/2,y=(H-h)/2
+ let w=Math.min(W*.78,470),h=Math.min(H*.74,290),x=(W-w)/2,y=(H-h)/2
  framePanel(x,y,w,h,'#f4e3c6','#8b5570')
  label(reading.title,W/2,y+24,Math.max(13,Math.min(18,round(W/26))),'#7c2047',0)
  box(x+24,y+40,w-48,1,'#c49a7a')
- let fs=Math.max(12,Math.min(15,round(W/34))),gap=round(fs*1.5),ly=y+60
+ let fs=Math.max(12,Math.min(15,round(W/34)))
+ let count=()=>reading.lines.reduce((n,l)=>n+wrapText(l,w-56,fs).length,0)
+ while(count()*round(fs*1.5)>h-118&&fs>10)fs--
+ let gap=round(fs*1.5),ly=y+60
  for(let line of reading.lines){
   for(let l of wrapText(line,w-56,fs)){
    label(l,round(x+28),round(ly),fs,'#3a2238',0,'left',0);ly+=gap
@@ -445,13 +467,14 @@ function drawLetter(){
 function drawMenu(){
  let s=loadGame()
  bgCalmSea(0)
- boat(W*.28,Y*.82+sin(t*2)*2,-.04+sin(t*1.7)*.02,t*1.8,false)
- character('arlen',W*.28,Y*.82,.5,false,{pose:'row',mood:'calm',phase:0})
+ let row=t*1.8,by=Y*.82+sin(t*2)*2
+ boat(W*.28,by,-.04+sin(t*1.7)*.02,row,false)
+ character('arlen',W*.28,Y-by-4,.55,false,{pose:'row',row,mood:'calm',phase:0})
  phoenix(W*.76,Y*.6,.85+sin(t*1.4)*.04,0,1)
  for(let i=-1;i<=1;i++)heart(W*.5+i*48,Y*.72+sin(t*2+i)*3,1.3)
- label('Arlen',W/2,H*.19,Math.min(52,W*.095),'#fff3dd',4,'center',6)
- label('La última batalla de un ave fénix',W/2,H*.3,Math.min(24,W/30),'#ff416a',3,'center',5)
- label('Una historia sobre amar, esperar y aprender a soltar',W/2,H*.39,Math.min(14,W/38),'#ffd69e',1)
+ fitLabel('Arlen',W/2,H*.19,Math.min(52,W*.095),W*.9,'#fff3dd',4,'center',6)
+ fitLabel('La última batalla de un ave fénix',W/2,H*.3,Math.min(24,W/30),W*.9,'#ff416a',3,'center',5)
+ fitLabel('Una historia sobre amar, esperar y aprender a soltar',W/2,H*.39,Math.min(14,W/38),W*.92,'#ffd69e',1)
  if(s)label('N: empezar de nuevo',W/2,H*.72,12,'#e8c7dcaa',0)
 }
 function drawEnd(){
@@ -459,10 +482,10 @@ function drawEnd(){
  drawProps(STORY[STORY.length-1])
  box(0,0,W,H,'#0c061cd0')
  label('Fin',W/2,H*.22,46,'#ff416a',3)
- label('La última batalla de un ave fénix',W/2,H*.33,Math.min(19,W/20),'#ffd69e',2)
+ fitLabel('La última batalla de un ave fénix',W/2,H*.33,Math.min(19,W/20),W*.9,'#ffd69e',2)
  label('Recuerdos  '+love()+'%   ·   Secretos  '+data.secrets.length+'/'+totalSecrets,W/2,H*.44,14,'#fff2e2',1)
- if(data.secrets.length>=totalSecrets-2)label('El mar quedó en calma. Ella se eligió a sí misma.',W/2,H*.52,Math.min(15,W/25),'#ff9db4',1)
- else label('Aunque el mar no terminó, ella aprendió a levantarse.',W/2,H*.52,Math.min(15,W/25),'#ff9db4',1)
+ if(data.secrets.length>=totalSecrets-2)fitLabel('El mar quedó en calma. Ella se eligió a sí misma.',W/2,H*.52,Math.min(15,W/25),W*.92,'#ff9db4',1)
+ else fitLabel('Aunque el mar no terminó, ella aprendió a levantarse.',W/2,H*.52,Math.min(15,W/25),W*.92,'#ff9db4',1)
 }
 function render(){
  if(mode==='menu'){drawMenu();return}
@@ -474,11 +497,14 @@ function render(){
   if(mode==='letter')drawLetter()
  }
  if(toast){
-  let a=1-smooth((toast.age-3.6)/1.4)
+  let a=1-smooth((toast.age-3.2)/.8)
   c.save();c.globalAlpha=a
-  let w=Math.min(W*.7,380),x=(W-w)/2,y=H*.06
-  framePanel(x,y,w,23,'#100922e8','#ffd69e')
-  label(toast.text,W/2,y+11,Math.min(12,W/36),'#ffd69e',1)
+  let w=Math.min(W*.8,520),x=(W-w)/2,y=80
+  let fs=Math.max(10,Math.min(13,round(W/52))),lines=wrapText(toast.text,w-24,fs)
+  while(lines.length>2&&fs>9){fs--;lines=wrapText(toast.text,w-24,fs)}
+  let gap=round(fs*1.35),h=12+lines.length*gap+2
+  framePanel(x,y,w,h,'#100922e8','#ffd69e')
+  drawLines(lines.slice(0,2),x+12,y+9,fs,gap,'#ffd69e',2)
   c.restore()
  }
  for(let f of fx){c.globalAlpha=1-f.age/.57;box(f.x,f.y,3,3,f.col)}
