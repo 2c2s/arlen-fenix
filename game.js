@@ -9,7 +9,7 @@ const coarse=matchMedia('(pointer:coarse)').matches
 const SAVEKEY='arlen_fenix_save_v1'
 const playerX=()=>Math.min(166,W*.23)
 
-let mode='menu',nodeIdx=0,cpDist=0,beatIdx=0,caption=null,toast=null,reading=null,nearObj=null,spin=0,jumpBuf=0,land=0,firedCaps=new Set()
+let mode='menu',nodeIdx=0,cpDist=0,beatIdx=0,beatT=0,caption=null,toast=null,reading=null,nearObj=null,spin=0,jumpBuf=0,land=0,firedCaps=new Set()
 let data={secrets:[],letters:{},cpNode:0,cpDist:0,score:0,cpScore:0},audio,on=true,flash=0,last=0
 const totalSecrets=STORY.reduce((n,s)=>n+(s.secrets?s.secrets.length:0),0)
 
@@ -88,7 +88,7 @@ function burst(x,y,col,n){
  }}
 
 function enterNode(i,startDist=0){
- nodeIdx=i;clock=0;beatIdx=0;caption=null;toast=null;nearObj=null;reading=null;air=vy=jumps=hurt=spin=jumpBuf=land=0;objects=[];fx=[];firedCaps=new Set()
+ nodeIdx=i;clock=0;beatIdx=0;beatT=0;caption=null;toast=null;nearObj=null;reading=null;air=vy=jumps=hurt=spin=jumpBuf=land=0;objects=[];fx=[];firedCaps=new Set()
  let n=STORY[i]
  if(n.type==='play'){
   mode='play';dist=startDist;cpDist=startDist;life=3;hurt=.7
@@ -113,9 +113,13 @@ function nextNode(){
 function sceneAdvance(){
  let n=STORY[nodeIdx],b=n.beats[beatIdx]
  if(b){
-  let chars=Math.floor(Math.max(0,clock-b.at)*TYPE_CPS)
-  if(chars<b.text.length){clock=b.at+b.text.length/TYPE_CPS+.05;return}
-  if(beatIdx+1<n.beats.length){beatIdx++;clock=n.beats[beatIdx].at;return}
+  let chars=Math.floor(Math.max(0,beatT)*TYPE_CPS)
+  if(chars<b.text.length){beatT=b.text.length/TYPE_CPS+.05;return}
+  if(beatIdx+1<n.beats.length){
+   beatIdx++;beatT=0
+   let nb=n.beats[beatIdx];clock=Math.max(clock,nb.at||0)
+   return
+  }
  }
  nextNode()
 }
@@ -188,10 +192,11 @@ function advance(dt){
  for(let f of fx){f.age+=dt;f.dy+=225*dt;f.x+=f.dx*dt;f.y+=f.dy*dt}
  fx=fx.filter(f=>f.age<.57)
  if(mode==='scene'){
-  clock+=dt
-  let n=STORY[nodeIdx]
+  let n=STORY[nodeIdx],b=n.beats[beatIdx]
+  let cap=beatIdx+1<n.beats.length?n.beats[beatIdx+1].at:n.clockMax
+  clock=cap>clock?Math.min(clock+dt,cap):clock
+  beatT+=dt
   if(n.id==='ashes'||n.id==='phoenix')flash=(sin(t*1.3)> .985)?1:flash
-  if(clock>=n.clockMax)nextNode()
   return
  }
  if(mode!=='play')return
@@ -267,16 +272,18 @@ function drawProps(node){
   if(v==='childBed'){character('alex',W*.38,Y*.31,.5,false,{pose:'sit',mood:'sad',phase:2})}
   if(v==='hug'){
    let a=smooth((clock-7)/1.2)*(1-smooth((clock-11.5)/2))
-   hugSilhouette(W*.21,Y*.42,a)
+   hugSilhouette(W*.21,Y*.66,a)
    if(clock>7.5&&clock<12.5)character('alex',W*.38,Y*.31,.5,false,{pose:'reach',mood:'cry',phase:2})
   }
   if(v==='metalBed'){character('alex',W*.38,Y*.31,.5,false,{pose:'sit',mood:'sad',phase:2})}
   if(v==='windows'){
-   box(W*.06,Y*.10,W*.88,Y*.58,'#1d1132');box(W*.06,Y*.10,W*.88,5,'#3a2358');poly('#160a28',W*.04,Y*.10,W*.5,Y*.02,W*.96,Y*.10)
-   box(W*.46,Y*.52,W*.09,Y*.16,'#12081f');box(W*.46,Y*.52,W*.09,3,'#6e4a86')
-   for(let i=0;i<5;i++)windowObject(W*(.12+i*.17),Y*.18,smooth((clock-2)/4-i*.45))
-   character('arlen',W*.4,Y*.05,1.35,false,{mood:'smile',phase:2})
-   character('alex',W*.6,Y*.05,1.35,false,{mood:'calm',phase:0})
+   let t=Y*.40,bot=Y*.72
+   box(W*.06,t,W*.88,bot-t,'#1d1132');box(W*.06,t,W*.88,5,'#3a2358');poly('#160a28',W*.04,t,W*.5,t-14,W*.96,t)
+   for(let x=W*.06;x<W*.94;x+=16)box(x,t+5,1,bot-t-5,'#170d29')
+   box(W*.46,bot-34,W*.09,34,'#12081f');box(W*.46,bot-34,W*.09,3,'#6e4a86');box(W*.46+W*.09-6,bot-20,2,2,'#ffd69e')
+   for(let i=0;i<5;i++)windowObject(W*(.12+i*.17),t+7,smooth((clock-2)/4-i*.45))
+   character('arlen',W*.4,Y*.03,1.25,false,{mood:'smile',phase:2})
+   character('alex',W*.6,Y*.03,1.25,false,{mood:'calm',phase:0})
    
   }
   if(v==='question'){
@@ -289,13 +296,13 @@ function drawProps(node){
   if(v==='fallPhoenix'){
    let f=smooth(clock/8)
    character('arlen',W*.34,Y*.06,1.2,false,{mood:'cry',alpha:1-f*.85,phase:0})
-   phoenix(W*.62,Y*.52-f*50,.95+f*.35,0,f)
+   phoenix(W*.62,Y*.76-f*42,.85+f*.35,0,f)
    emberField(40,.9)
   }
   if(v==='phoenixRise'){
    let f=smooth(clock/6)
-   phoenix(W*.5,Y*.63-f*95,.8+f*.9,1,1)
-   for(let i=0;i<5;i++)glow(W*(.18+i*.16),Y*.72,30+sin(t*3+i)*10,'#ff6b3d44')
+   phoenix(W*.5,Y*.86-f*72,.8+f*.55,1,1)
+   for(let i=0;i<5;i++)glow(W*(.18+i*.16),Y*.80,30+sin(t*3+i)*10,'#ff6b3d44')
   }
   if(v==='fourteen'){
    let a=smooth((clock-2)/2)
@@ -321,13 +328,13 @@ function drawProps(node){
   }
   if(v==='finalPhoenix'){
    let f=smooth(clock/7)
-   phoenix(W*.5,Y*.74-f*140,1+f*.55,2,1)
+   phoenix(W*.5,Y*.98-f*58,1+f*.28,2,1)
    featherField(26,.85)
    character('arlen',W*.5,Y*.22,.62,false,{mood:'smile',alpha:1-smooth((clock-2)/2.5),phase:0})
   }
   if(v==='ending'){
    character('arlen',W*.38,Y*.05,1.3,false,{mood:'smile',phase:0})
-   if(data.secrets.length>=totalSecrets-2)character('alex',W*.66,Y*.05,1.3,false,{mood:'calm',phase:2,alpha:.9})
+   if(data.secrets.length>=totalSecrets-2||((STORY[nodeIdx].beats[beatIdx]||{}).who==='alex'))character('alex',W*.66,Y*.05,1.3,false,{mood:'calm',phase:2,alpha:.9})
    featherField(18,.6)
    glow(W*.5,Y*.45,90,'#ffd69e33')
   }
@@ -351,35 +358,51 @@ function fitLabel(str,x,y,maxSize,maxW,color,depth=1,align='center',edge=3){
  while(size>9&&Math.max(...String(str).split('\n').map(l=>c.measureText(l).width))>maxW){size--;c.font='bold '+size+'px p,monospace'}
  label(str,x,y,size,color,depth,align,edge)
 }
+function dialogueMetrics(who,text){
+ let hasWho=!!who
+ let x=W*.06,w=W*.88
+ let face=hasWho?Math.min(50,Math.max(38,round(H*.14))):0
+ let tx=hasWho?x+face+24:x+18,tw=hasWho?w-(face+42):w-36
+ let fs=Math.max(13,Math.min(17,round(H/21))),full=wrapText(text||'',tw,fs)
+ while(full.length>3&&fs>11){fs--;full=wrapText(text||'',tw,fs)}
+ let gap=round(fs*1.4),padTop=hasWho?30:16,h=padTop+full.length*gap+12,y=8
+ return {x,y,w,h,fs,gap,full,tx,tw,padTop,face,hasWho,lines:full.length}
+}
 function dialogueBox(who,text,alpha=1){
  if(!text)return
+ let m=dialogueMetrics(who,text),b=STORY[nodeIdx].beats[beatIdx]
+ let mood=b&&b.mood||'calm',sp=SPK[who==='alex'?'alex':'arlen']
  c.save();c.globalAlpha=alpha
- let x=W*.06,w=W*.88,tx=who?x+60:x+18,tw=who?w-76:w-36
- let b=STORY[nodeIdx].beats[beatIdx],chars=Math.min(text.length,Math.floor(Math.max(0,clock-b.at)*TYPE_CPS))
- let fs=Math.max(13,Math.min(17,round(H/21))),full=wrapText(text,tw,fs)
- while(full.length>3&&fs>12){fs--;full=wrapText(text,tw,fs)}
- let gap=round(fs*1.4),padTop=who?30:16,h=padTop+full.length*gap+10,y=H-h-30
- framePanel(x,y,w,h,'#100922f2','#9776bc')
+ framePanel(m.x,m.y,m.w,m.h,sp.bg+'f2',sp.rim,sp.rim+'55')
  if(who){
-  let px=x+28,py=y+h/2+4
-  c.save();c.beginPath();c.rect(px-24,y+4,48,h-8);c.clip()
-  portrait(who,STORY[nodeIdx]&&STORY[nodeIdx].beats?(STORY[nodeIdx].beats[beatIdx]||{}).mood:'calm',px,py,1)
-  c.restore()
-  label(who==='alex'?'Alex':'Arlen',px,y+14,10,'#ff9db4',0)
+  faceBadge(who,mood,m.x+14+m.face/2,m.y+m.h/2+2,m.face)
+  label(who==='alex'?'Alex':'Arlen',m.tx,m.y+14,11,sp.label,0,'left',2)
  }
- drawLines(wrapText(text.slice(0,chars),tw,fs),tx,y+padTop,fs,gap,'#fff2e2',4)
+ let chars=Math.min(text.length,Math.floor(Math.max(0,beatT)*TYPE_CPS))
+ drawLines(wrapText(text.slice(0,chars),m.tw,m.fs),m.tx,m.y+m.padTop,m.fs,m.gap,'#fff2e2',4)
+ if(chars>=text.length&&Math.sin(t*6)>-.3){
+  let ax=m.x+m.w-16,ay=m.y+m.h-10
+  box(ax-5,ay-3,3,2,'#ffd69e');box(ax-2,ay-1,3,2,'#ffd69e');box(ax+1,ay-3,3,2,'#ffd69e')
+ }
  c.restore()
 }
 function captionBox(){
  if(!caption)return
+ let who=caption.who,hasWho=!!who
  let x=W*.08,w=W*.84
- let fs=Math.max(12,Math.min(16,round(H/22))),full=wrapText(caption.text,w-28,fs)
- while(full.length>2&&fs>11){fs--;full=wrapText(caption.text,w-28,fs)}
- let gap=round(fs*1.4),y=toast?138:94,h=38+full.length*gap
- framePanel(x,y,w,h,'#100922e8','#ff9db4')
- label(caption.who==='alex'?'Alex':'Arlen',x+14,y+13,10,'#ff9db4',0,'left')
+ let face=hasWho?Math.min(42,Math.max(32,round(H*.11))):0
+ let tx=hasWho?x+face+18:x+15,tw=hasWho?w-(face+34):w-30
+ let fs=Math.max(12,Math.min(16,round(H/22))),full=wrapText(caption.text,tw,fs)
+ while(full.length>2&&fs>11){fs--;full=wrapText(caption.text,tw,fs)}
+ let gap=round(fs*1.4),padTop=hasWho?24:12,y=toast?128:92
+ let h=padTop+full.length*gap+8,sp=SPK[who==='alex'?'alex':'arlen']
+ framePanel(x,y,w,h,(hasWho?sp.bg:'#100922')+'e8',hasWho?sp.rim:'#ff9db4',hasWho?sp.rim+'55':'#ff9db455')
+ if(hasWho){
+  faceBadge(who,caption.mood||'calm',x+10+face/2,y+h/2,face)
+  label(who==='alex'?'Alex':'Arlen',tx,y+11,10,sp.label,0,'left',2)
+ }
  let chars=Math.min(caption.text.length,Math.floor(caption.age*TYPE_CPS))
- drawLines(wrapText(caption.text.slice(0,chars),w-28,fs),x+14,y+30,fs,gap,'#fff2e2',3)
+ drawLines(wrapText(caption.text.slice(0,chars),tw,fs),tx,y+padTop,fs,gap,'#fff2e2',3)
 }
 function hud(node){
  let x=round(W*.05),w=Math.min(155,W*.28)
@@ -401,13 +424,16 @@ function drawScene(node){
  drawProps(node)
  let b=node.beats[beatIdx]
  if(b&&b.big){
-  let a=smooth((clock-b.at)*2.5)*(1-smooth((clock-b.at-3.6)/1))
+  let a=smooth(beatT*2.5)
   c.save();c.globalAlpha=a
-  fitLabel(b.big,W/2,H*.38,Math.min(34,W/13),W*.92,'#ff416a',3,'center',5)
+  let lines=b.big.split('\n').length,m=b.text?dialogueMetrics(b.who,b.text):{y:8,h:0}
+  let top=(b.text?m.y+m.h:0)+10,bot=H*.50,cy=round((top+bot)/2)
+  let fsMax=lines>1?Math.min(22,W/30):Math.min(30,W/19)
+  fitLabel(b.big,W/2,cy,fsMax,W*.9,'#ff416a',3,'center',5)
   c.restore()
  }
  if(b&&b.text)dialogueBox(b.who,b.text)
- let hint=coarse?'Toca para continuar':'Espacio / E para continuar'
+ let hint=coarse?'Toca para continuar':'Clic, espacio o E para continuar'
  label(hint,W*.94,H-12,10,'#e8c7dcaa',0,'right',1)
 }
 function drawPlay(node){
@@ -499,7 +525,7 @@ function render(){
  if(toast){
   let a=1-smooth((toast.age-3.2)/.8)
   c.save();c.globalAlpha=a
-  let w=Math.min(W*.8,520),x=(W-w)/2,y=80
+  let w=Math.min(W*.8,520),x=(W-w)/2,y=54
   let fs=Math.max(10,Math.min(13,round(W/52))),lines=wrapText(toast.text,w-24,fs)
   while(lines.length>2&&fs>9){fs--;lines=wrapText(toast.text,w-24,fs)}
   let gap=round(fs*1.35),h=12+lines.length*gap+2

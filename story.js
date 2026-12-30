@@ -36,13 +36,15 @@ const STORY=[
   {at:2900,who:'arlen',text:'Por primera vez en mucho tiempo, no sentía que tuviera que protegerse de todo.'},
   {at:4100,who:'arlen',text:'Pero había algo que nunca consiguió silenciar del todo: el miedo.'}
  ]},
-{type:'scene',id:'windows',act:0,title:'Pequeñas ventanas',bg:'parkWarm',clockMax:14.2,
+{type:'scene',id:'windows',act:0,title:'Pequeñas ventanas',bg:'parkWarm',clockMax:20.8,
  props:['windows'],
  beats:[
   {at:.4,text:'No era perfecta. Seguía siendo vergonzosa, sencilla y sensible.',who:'arlen',mood:'sad'},
-  {at:3.6,text:'Con él había conseguido soltarse un poquito. Aquella persona que había mantenido sus sentimientos bajo llave comenzó a abrir pequeñas ventanas.',who:'arlen',mood:'smile'},
-  {at:7.9,text:'El miedo de no ser suficiente. Ella era estable, tranquila; él parecía pertenecer a otro mundo.',who:'arlen',mood:'sad'},
-  {at:10.9,text:'«¿Y si me quiere, pero no soy la persona con la que realmente quiere vivir su vida?»',who:'arlen',mood:'cry'}
+  {at:3.2,text:'—Y me gustas así, Arlen —le dijo él—. Vergonzosa, sencilla, sensible. No necesito que seas perfecta.',who:'alex',mood:'smile'},
+  {at:6.8,text:'Con él había conseguido soltarse un poquito. Aquella persona que había mantenido sus sentimientos bajo llave comenzó a abrir pequeñas ventanas.',who:'arlen',mood:'smile'},
+  {at:10.6,text:'Pero el miedo seguía ahí: no ser suficiente. Ella era estable, tranquila; él parecía pertenecer a otro mundo.',who:'arlen',mood:'sad'},
+  {at:14.2,text:'—Nunca fuiste poca cosa para mí —respondió Alex—. El que a veces no sabe decir lo que siente soy yo.',who:'alex',mood:'sad'},
+  {at:17.6,text:'«¿Y si me quiere, pero no soy la persona con la que realmente quiere vivir su vida?»',who:'arlen',mood:'cry'}
  ]},
 {type:'scene',id:'question',act:1,title:'Dos palabras',bg:'station',clockMax:14.3,
  props:['question'],
@@ -163,13 +165,16 @@ const STORY=[
   {at:3900,who:'alex',text:'No fue que dejara de amarte. Fue que no supe cómo sentir sin miedo, y me equivoqué al callarme.'},
   {at:5400,who:'alex',text:'Te amo, Arlen. No sé hacerlo perfecto, pero quiero aprender a quedarme contigo.'}
  ]},
-{type:'scene',id:'twoBoats',act:3,title:'Dos barcos, dos verdades',bg:'calmSea',clockMax:15.4,
+{type:'scene',id:'twoBoats',act:3,title:'Dos barcos, dos verdades',bg:'calmSea',clockMax:26.5,
  props:['twoBoats'],
  beats:[
   {at:.4,text:'Se encontraron en medio del mar, con el corazón todavía temblando.',who:'arlen',mood:'sad'},
   {at:3.4,text:'«Cuando te dije "No sé", no era porque no te amara. Era porque me aterraba prometerte algo que no sabía cómo cumplir.»',who:'alex',mood:'sad'},
   {at:7,text:'«Te amo. Aunque a veces no se me note, aunque me cueste abrazarte, aunque esté desconectado de todo: te amo y te quiero en mi vida.»',who:'alex',mood:'smile'},
-  {at:11,text:'Y ella, que había remado tanto por miedo a no ser suficiente, lloró en silencio… pero esta vez el silencio estaba lleno de él.',who:'arlen',mood:'cry'}
+  {at:10.8,text:'«Sé que te da miedo no ser suficiente. Pero nunca fue que te faltara algo a ti: era yo el que no sabía cómo quedarse sin miedo.»',who:'alex',mood:'sad'},
+  {at:14.4,text:'«Me gusta que seas vergonzosa, sencilla y sensible. Me gusta que seas tú. Y sí: te imagino en mi futuro, en mis días tranquilos y en los difíciles.»',who:'alex',mood:'smile'},
+  {at:18.6,text:'«No sé hacerlo perfecto, pero quiero aprender a quedarme contigo. No eres un "quizás" en mi vida, Arlen. Eres mi lugar.»',who:'alex',mood:'smile'},
+  {at:22.4,text:'Y ella, que había remado tanto por miedo a no ser suficiente, lloró en silencio… pero esta vez el silencio estaba lleno de él.',who:'arlen',mood:'cry'}
  ]},
 {type:'play',id:'shore',act:3,title:'La orilla',bg:'shore',len:5400,player:'arlen',
  intro:'El mar se calma. Caminá hacia la orilla y recogé lo que queda.',
@@ -199,13 +204,14 @@ const STORY=[
   {at:4.2,text:'Aunque algunas noches se sintiera pequeña frente a un mundo tan grande, seguía teniendo su capacidad de levantarse una vez más.',who:'arlen',mood:'smile'},
   {at:8,text:'La última batalla de un ave fénix no fue contra el mar. Fue contra el miedo de no ser suficiente… y esta vez no la libró sola.',who:'arlen',mood:'smile',big:'La última batalla\nde un ave fénix'}
  ]},
-{type:'scene',id:'ending',act:3,title:'Fin',bg:'shore',clockMax:17.5,
+{type:'scene',id:'ending',act:3,title:'Fin',bg:'shore',clockMax:21,
  props:['ending'],
  beats:[
   {at:.4,text:'Ella no era una tormenta. Era un hogar.',who:'arlen',mood:'smile',big:'Era un hogar'},
   {at:4,text:'Y Alex, que había aprendido a amar en silencio y con miedo, quiso quedarse en ese hogar.',who:'alex',mood:'smile'},
-  {at:8,text:'No fue fácil ni perfecto. Hubo noches frías, silencios largos y cartas escritas desde el dolor; pero también hubo manos que volvieron a encontrarse.',who:'arlen',mood:'calm'},
-  {at:12.6,text:'El mar quedó en calma. Se eligieron a sí mismos y se eligieron el uno al otro, y lo que hubo entre los dos nunca dejó de ser real.',who:'arlen',mood:'smile'},
-  {at:16.7,text:'',who:'',mood:'calm',big:'Fin'}
+  {at:7.2,text:'«No tienes que ser suficiente para nadie, Arlen —le dijo—. Para mí ya eres suficiente. Me quedo contigo.»',who:'alex',mood:'smile'},
+  {at:10.8,text:'No fue fácil ni perfecto. Hubo noches frías, silencios largos y cartas escritas desde el dolor; pero también hubo manos que volvieron a encontrarse.',who:'arlen',mood:'calm'},
+  {at:15.2,text:'El mar quedó en calma. Se eligieron a sí mismos y se eligieron el uno al otro, y lo que hubo entre los dos nunca dejó de ser real.',who:'arlen',mood:'smile'},
+  {at:19.6,text:'',who:'',mood:'calm',big:'Fin'}
  ]}
 ]
