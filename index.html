@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Arlen · Las cartas del invierno</title>
+<meta name="theme-color" content="#0d071c">
+<style>
+@font-face{font-family:p;src:url(pixel.ttf)}@font-face{font-family:p;font-weight:bold;src:url(bold.ttf)}
+*{box-sizing:border-box;touch-action:none;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;overflow:hidden;background:#09051c;color:#fff2ff;width:100%;height:100%;font:16px p,monospace}
+main{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);container-type:size;overflow:hidden}
+canvas{width:100%;height:100%;image-rendering:pixelated;display:block}
+button{position:absolute;background:none;cursor:pointer;border:none;color:inherit;font:inherit;padding:0;display:grid;place-items:center}
+button:focus-visible{outline:3px solid white;outline-offset:5px}
+button[hidden]{display:none}
+nav{position:absolute;right:max(3%,env(safe-area-inset-right));top:5%;display:flex;gap:2cqh}
+nav button{position:relative;width:clamp(38px,7cqh,58px);aspect-ratio:1;background:#180d32bc;border:2px solid #9776bc;border-radius:7px;box-shadow:0 3px #06051c}
+nav svg{width:53%;fill:currentColor}
+nav button:hover{background:#51254c;border-color:#ff90b5}
+#action{left:50%;top:45%;transform:translate(-50%,-50%);font:bold clamp(17px,4.6cqh,48px) p,monospace;white-space:nowrap;background:linear-gradient(#ff849d 0 9%,#fc3a66 9% 55%,#ed2756 55% 87%,#ae1443 87%);height:2.05em;min-width:6.5em;padding:0 .85em;text-shadow:0 .09em #97133d;box-shadow:0 0 0 .095em #290d32,0 .13em 0 .1em #170822,0 0 1.2em #fb4e806b;display:flex;justify-content:center;gap:.44em}
+#action[hidden]{display:none}
+#action:before{content:'';width:.62em;height:.7em;background:#fff7f8;clip-path:polygon(0 0,30% 0,30% 14%,55% 14%,55% 28%,80% 28%,80% 42%,100% 42%,100% 58%,80% 58%,80% 72%,55% 72%,55% 86%,30% 86%,30% 100%,0 100%)}
+#action:hover{filter:brightness(1.16)}
+#action:active{transform:translate(-50%,-44%)}
+#interact{left:4%;bottom:6%;font:bold clamp(13px,2.6cqh,24px) p,monospace;white-space:nowrap;background:linear-gradient(#ffd9a8 0 12%,#e8a25f 12% 70%,#a65e3c 70%);height:1.9em;min-width:5.4em;padding:0 .8em;text-shadow:0 .08em #6c2c2c;box-shadow:0 0 0 .09em #290d32,0 .12em 0 .1em #170822,0 0 1em #ffb87b55}
+#interact[hidden]{display:none}
+#interact:hover{filter:brightness(1.14)}
+#interact:active{transform:translateY(.08em)}
+#rotate{position:fixed;inset:0;background:#100821e8;display:none;align-items:center;justify-content:center;flex-direction:column;gap:30px;font-size:24px;pointer-events:none}
+#rotate svg{width:52px;animation:tilt 1.6s infinite alternate}
+@keyframes tilt{to{transform:rotate(90deg)}}
+@media(orientation:portrait){main{transform:translate(-50%,-50%) rotate(90deg)}#rotate.active{display:flex;animation:fade 2.8s both}}
+@keyframes fade{70%{opacity:1}100%{opacity:0;visibility:hidden}}
+</style>
+<body><audio id="bgm" src="bgm.mp3" loop preload="auto"></audio><main><canvas id="screen" aria-label="Arlen · La última batalla de un ave fénix. Usa espacio o toca para saltar."></canvas>
+<button id="action">Jugar</button>
+<button id="interact" hidden>Leer</button>
+<nav><button id="sound" aria-label="Activar sonido"><svg viewBox="0 0 24 24"><path d="M1 9H5V7H8V5H10V3H12V21H10V19H8V17H5V15H1Z"/><path id="waves" d="M15 8h2v2h-2zm2 2h2v4h-2zm-2 4h2v2h-2zm4-9h2v3h-2zm2 3h2v8h-2zm-2 8h2v3h-2z"/><path id="mute" d="M15 8h2v2h-2zm6 0h2v2h-2zm-4 2h4v4h-4zm-2 4h2v2h-2zm6 0h2v2h-2z"/></svg></button>
+<button id="pause" aria-label="Pausa" hidden><svg viewBox="0 0 24 24"><path d="M5 3h5v18H5zM14 3h5v18h-5z"/></svg></button></nav>
+</main><div id="rotate" class="active"><svg viewBox="0 0 36 54" fill="none" stroke="#ff5477" stroke-width="4"><rect x="2" y="2" width="32" height="50" rx="5"/><path d="M14 45h8"/></svg>Gira tu celular para jugar</div>
+<script src="art.js"></script><script src="story.js"></script><script src="game.js"></script></body></html>
