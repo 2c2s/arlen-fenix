@@ -9,7 +9,7 @@ const coarse=matchMedia('(pointer:coarse)').matches
 const SAVEKEY='arlen_fenix_save_v1'
 const playerX=()=>Math.min(166,W*.23)
 
-let mode='menu',nodeIdx=0,cpDist=0,beatIdx=0,beatT=0,caption=null,toast=null,reading=null,secretNote=null,nearObj=null,spin=0,jumpBuf=0,land=0,firedCaps=new Set(),mini=null
+let mode='menu',nodeIdx=0,cpDist=0,beatIdx=0,beatT=0,caption=null,toast=null,reading=null,secretNote=null,nearObj=null,spin=0,jumpBuf=0,land=0,firedCaps=new Set(),mini=null,trans=null
 let data={secrets:[],letters:{},cpNode:0,cpDist:0,score:0,cpScore:0},audio,on=true,flash=0,last=0
 const totalSecrets=STORY.reduce((n,s)=>n+(s.secrets?s.secrets.length:0),0)
 
@@ -28,7 +28,7 @@ function normData(d){
  }
  return out
 }
-function fresh(){data=normData(null);nodeIdx=0;cpDist=0;score=0;life=3}
+function fresh(){data=normData(null);nodeIdx=0;cpDist=0;score=0;life=3;if(musicStarted&&curTrack!==0)switchTrack(0)}
 function resume(){
  let s=loadGame()
  if(!s){fresh();enterNode(0);return}
@@ -55,23 +55,28 @@ function resize(){
  if(ctx.setTransform)ctx.setTransform(sc,0,0,sc,0,0)
  ctx.imageSmoothingEnabled=false
 }
-const TRACKS=['bgm.mp3','bgm-sad.mp3','bgm-heal.mp3']
-const SAD_IDS=['question','ashes','seaArlen','miniRow','phoenix','act3','metalBed','fourteen','numb']
-const HEAL_IDS=['roblox','crossing','miniLanterns','twoBoats','shore','miniHearts','finalPhoenix','ending']
+const TRACKS=['bgm-sad.mp3','bgm.mp3','bgm-heal.mp3']
+const TRACK_COUNT=TRACKS.length
+// Progresión emocional: triste al comienzo, esperanza en el medio, alegría total al final.
+const HOPE_IDS=['dates','roblox','numb','crossing','miniLanterns','twoBoats']
+const JOY_IDS=['shore','miniHearts','finalPhoenix','ending']
 const trackEls=TRACKS.map((src,i)=>{let a=i===0?bgm:new Audio();a.src=src;a.preload='auto';a.loop=false;a.volume=0;return a})
-let curTrack=0,musicStarted=false,lastAudioTime=-1,audioStall=0
-function zoneTrack(node){
- if(!node)return null
- if(HEAL_IDS.includes(node.id))return 2
- if(SAD_IDS.includes(node.id))return 1
- return null
+let curTrack=0,musicStarted=false,lastAudioTime=-1,audioStall=0,musicPrev=0
+const gains=new Array(TRACK_COUNT).fill(0)
+const XFADE=3
+function stageTrack(node){
+ if(!node)return 0
+ if(JOY_IDS.includes(node.id))return 2
+ if(HOPE_IDS.includes(node.id))return 1
+ return 0
 }
 function startMusic(){
  if(musicStarted)return
  musicStarted=true
- let z=null
- if(mode==='scene'||mode==='play'||mode==='mini'||mode==='letter'||mode==='pause')z=zoneTrack(STORY[nodeIdx])
- curTrack=z!=null?z:0
+ let idx=nodeIdx
+ if(mode==='menu'){let s=loadGame();if(s)idx=Math.min(s.nodeIdx,STORY.length-1)}
+ curTrack=stageTrack(STORY[idx])
+ gains.fill(0)
  trackEls.forEach((a,k)=>{if(k!==curTrack){a.pause();a.volume=0}})
  let a=trackEls[curTrack]
  try{a.currentTime=0}catch{}
@@ -79,18 +84,14 @@ function startMusic(){
  if(on){let p=a.play();if(p&&p.catch)p.catch(()=>{})}
 }
 function switchTrack(i){
- i=((i%3)+3)%3
- trackEls.forEach((a,k)=>{
-  if(k!==i){if(!a.paused)a.pause();try{a.currentTime=0}catch{}a.volume=0}
- })
+ i=((i%TRACK_COUNT)+TRACK_COUNT)%TRACK_COUNT
+ if(i===curTrack)return
  curTrack=i;lastAudioTime=-1;audioStall=0
  let a=trackEls[i]
  try{a.currentTime=0}catch{}
- a.volume=0
  if(on&&musicStarted){let p=a.play();if(p&&p.catch)p.catch(()=>{})}
 }
 trackEls.forEach((a,i)=>{
- a.addEventListener('ended',()=>{if(i===curTrack&&musicStarted&&on)switchTrack((i+1)%3)})
  a.addEventListener('pause',()=>{
   if(i!==curTrack||!musicStarted||!on||document.hidden)return
   setTimeout(()=>{if(on&&musicStarted&&i===curTrack&&a.paused&&!a.ended&&!document.hidden)a.play().catch(()=>{})},280)
@@ -102,18 +103,37 @@ trackEls.forEach((a,i)=>{
 })
 function musicTick(){
  if(!musicStarted)return
- if(!on){trackEls.forEach(a=>{if(!a.paused)a.pause()});return}
+ let now=performance.now(),dt=musicPrev?Math.max(.02,Math.min(.3,(now-musicPrev)/1000)):.08;musicPrev=now
+ if(!on){gains.fill(0);trackEls.forEach(a=>{a.volume=0;if(!a.paused)a.pause()});return}
  let a=trackEls[curTrack]
- trackEls.forEach((x,k)=>{if(k!==curTrack&&!x.paused)x.pause()})
- if(a.ended){switchTrack((curTrack+1)%3);return}
- if(a.paused){if(!document.hidden)a.play().catch(()=>{});return}
- if(a.volume<BGM_VOL)a.volume=Math.min(BGM_VOL,a.volume+BGM_VOL*.12)
+ if(a.paused&&!a.ended&&!document.hidden){let p=a.play();if(p&&p.catch)p.catch(()=>{})}
+ // Al terminar una pista vuelve a empezar con fundido suave, sin cortes.
+ let endFade=1
+ if(a.ended){
+  try{a.currentTime=0}catch{}
+  gains[curTrack]=0;lastAudioTime=-1;audioStall=0
+  let p=a.play();if(p&&p.catch)p.catch(()=>{})
+  endFade=0
+ }else if(isFinite(a.duration)&&a.duration>0){
+  let rem=a.duration-a.currentTime
+  if(rem<2.2)endFade=limit(rem/2.2)
+ }
+ // Mezcla en S: la pista que entra sube y la que sale baja durante XFADE segundos.
+ for(let k=0;k<TRACK_COUNT;k++){
+  let x=trackEls[k],target=k===curTrack?1:0,g=gains[k]
+  g=g<target?Math.min(target,g+dt/XFADE):Math.max(target,g-dt/XFADE)
+  gains[k]=g
+  let v=BGM_VOL*smooth(g)*(k===curTrack?endFade:1)
+  try{x.volume=Math.max(0,Math.min(1,v))}catch{}
+  if(k!==curTrack&&g<=0&&!x.paused)x.pause()
+ }
+ if(document.hidden)return
  // Si el audio se queda trabado sin avanzar (buffer/OS), lo destrabamos suavemente.
  if(Math.abs(a.currentTime-lastAudioTime)<.02)audioStall++;else audioStall=0
  lastAudioTime=a.currentTime
- if(audioStall>35){audioStall=0;try{a.currentTime=Math.min(a.duration||1e9,a.currentTime+.08)}catch{};a.play().catch(()=>{})}
+ if(audioStall>50){audioStall=0;try{a.currentTime=Math.min(a.duration||1e9,a.currentTime+.08)}catch{};a.play().catch(()=>{})}
 }
-setInterval(musicTick,120)
+setInterval(musicTick,80)
 function unlock(){
  if(!musicStarted)startMusic()
  else if(on){let a=trackEls[curTrack];if(a.paused&&!a.ended)a.play().catch(()=>{})}
@@ -131,7 +151,7 @@ $('sound').onclick=()=>{
  on=!on
  if(on){
   if(!musicStarted)startMusic()
-  else{let a=trackEls[curTrack];a.volume=Math.min(a.volume,BGM_VOL*.3);if(a.paused&&!a.ended)a.play().catch(()=>{})}
+  else{gains[curTrack]=Math.min(gains[curTrack],.15);let a=trackEls[curTrack];if(a.paused&&!a.ended)a.play().catch(()=>{})}
   audio?.resume?.();tone(660,.3)
  }else{
   trackEls.forEach(a=>a.pause());audio?.suspend()
@@ -155,7 +175,7 @@ function burst(x,y,col,n){
 function enterNode(i,startDist=0){
  nodeIdx=i;clock=0;beatIdx=0;beatT=0;caption=null;toast=null;reading=null;secretNote=null;nearObj=null;air=vy=jumps=hurt=spin=jumpBuf=land=0;objects=[];fx=[];firedCaps=new Set();mini=null
  let n=STORY[i]
- if(musicStarted&&on){let z=zoneTrack(n);if(z!=null&&z!==curTrack)switchTrack(z)}
+ if(musicStarted){let z=stageTrack(n);if(z>curTrack)switchTrack(z)}
  if(n.type==='mini'){
   enterMini(n)
  }else if(n.type==='play'){
@@ -174,9 +194,11 @@ function enterNode(i,startDist=0){
   saveGame()
  }
 }
+function fadeTo(fn,dur=.55){if(trans)return;trans={t:0,dur,phase:'out',fn}}
+function goNode(i,d=0){fadeTo(()=>enterNode(i,d),.55)}
 function nextNode(){
- if(nodeIdx+1>=STORY.length){mode='end';pause.hidden=true;button('Volver a jugar',68);interactButton('');try{localStorage.removeItem(SAVEKEY)}catch{};return}
- enterNode(nodeIdx+1)
+ if(nodeIdx+1>=STORY.length){fadeTo(()=>{mode='end';pause.hidden=true;button('Volver a jugar',68);interactButton('');try{localStorage.removeItem(SAVEKEY)}catch{}},.6);return}
+ goNode(nodeIdx+1)
 }
 function sceneAdvance(){
  let n=STORY[nodeIdx],b=n.beats[beatIdx]
@@ -193,19 +215,20 @@ function sceneAdvance(){
 }
 function begin(){
  unlock();landscape()
+ if(trans)return
  if(secretNote){secretNote=null;return}
  if(mode==='mini'){miniTap(null);return}
- let s=loadGame()
- if(mode==='menu'){resume();return}
+ if(mode==='menu'){fadeTo(resume,.45);return}
  if(mode==='pause'){mode='play';button('');pause.hidden=false;return}
  if(mode==='scene'){sceneAdvance();return}
  if(mode==='letter'){reading=null;mode='play';interactButton('');return}
- if(mode==='lost'){enterNode(nodeIdx,cpDist);return}
- if(mode==='end'){fresh();enterNode(0);return}
+ if(mode==='lost'){goNode(nodeIdx,cpDist);return}
+ if(mode==='end'){fadeTo(()=>{fresh();enterNode(0)},.55);return}
 }
 action.onclick=begin
-interactBtn.onclick=()=>{if(secretNote){secretNote=null;return}if(mode==='play'&&nearObj)openReading(nearObj);else if(mode==='scene')sceneAdvance()}
+interactBtn.onclick=()=>{if(trans)return;if(secretNote){secretNote=null;return}if(mode==='play'&&nearObj)openReading(nearObj);else if(mode==='scene')sceneAdvance()}
 function freeze(){
+ if(trans)return
  if(mode==='play'){mode='pause';button('Continuar',55);pause.hidden=true;interactButton('')}
  else if(mode==='pause')begin()
 }
@@ -214,7 +237,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(mode===
 addEventListener('focus',()=>{if(on)musicTick()})
 addEventListener('pageshow',()=>{if(on)musicTick()})
 function jump(){
- if(mode!=='play')return
+ if(mode!=='play'||trans)return
  if(jumps>=2){jumpBuf=.14;return}
  vy=jumps?360:378;jumps++;pressT=t
  if(jumps===2)spin=1
@@ -227,11 +250,12 @@ canvas.onpointerup=()=>jumpCut()
 addEventListener('keyup',e=>{if(['Space','ArrowUp','KeyW'].includes(e.code))jumpCut()})
 canvas.onpointerdown=e=>{
  e.preventDefault();unlock()
+ if(trans)return
  if(secretNote){secretNote=null;return}
  let rc=canvas.getBoundingClientRect(),mx=(e.clientX-rc.left)/rc.width*W,my=(e.clientY-rc.top)/rc.height*H
  if(mode==='menu'&&loadGame()){
   let w=W*.36
-  if(mx>W/2-w/2&&mx<W/2+w/2&&my>H*.70&&my<H*.70+32){fresh();enterNode(0);return}
+  if(mx>W/2-w/2&&mx<W/2+w/2&&my>H*.70&&my<H*.70+32){fadeTo(()=>{fresh();enterNode(0)},.45);return}
  }
  if(mode==='play')jump()
  else if(mode==='mini')miniTap(mx,my)
@@ -241,9 +265,10 @@ canvas.onpointerdown=e=>{
 addEventListener('keydown',e=>{
  if(e.repeat)return
  unlock()
+ if(trans)return
  if(secretNote&&['Space','ArrowUp','KeyW','Enter','KeyE','Escape'].includes(e.code)){e.preventDefault();secretNote=null;return}
  if(e.code==='Escape'||e.code==='KeyP'){freeze();return}
- if(e.code==='KeyN'&&mode==='menu'){fresh();enterNode(0);return}
+ if(e.code==='KeyN'&&mode==='menu'){fadeTo(()=>{fresh();enterNode(0)},.45);return}
  if(['Space','ArrowUp','KeyW','Enter','KeyE'].includes(e.code)){
   if(e.code==='Enter'&&e.target.tagName==='BUTTON')return
   e.preventDefault()
@@ -268,6 +293,14 @@ function advance(dt){
  if(flash>0)flash=Math.max(0,flash-dt*2.8)
  for(let f of fx){f.age+=dt;f.dy+=225*dt;f.x+=f.dx*dt;f.y+=f.dy*dt}
  fx=fx.filter(f=>f.age<.57)
+ if(trans){
+  trans.t+=dt
+  if(trans.t>=trans.dur){
+   if(trans.phase==='out'){let fn=trans.fn;trans.phase='in';trans.t=0;trans.fn=null;if(fn)fn()}
+   else trans=null
+  }
+  return
+ }
  if(mode==='scene'){
   let n=STORY[nodeIdx],b=n.beats[beatIdx]
   let cap=beatIdx+1<n.beats.length?n.beats[beatIdx+1].at:n.clockMax
@@ -473,7 +506,7 @@ function dialogueBox(who,text,alpha=1){
  if(!text)return
  let m=dialogueMetrics(who,text),b=STORY[nodeIdx].beats[beatIdx]
  let mood=b&&b.mood||'calm',sp=SPK[who==='alex'?'alex':'arlen']
- c.save();c.globalAlpha=alpha
+ c.save();c.globalAlpha=alpha;c.translate(0,round((1-alpha)*-5))
  framePanel(m.x,m.y,m.w,m.h,sp.bg+'f2',sp.rim,sp.rim+'55')
  if(who){
   faceBadge(who,mood,m.x+14+m.face/2,m.y+m.h/2+2,m.face)
@@ -554,7 +587,7 @@ function drawScene(node){
   fitLabel(b.big,W/2,cy,fsMax,W*.9,'#ff416a',3,'center',5)
   c.restore()
  }
- if(b&&b.text)dialogueBox(b.who,b.text)
+ if(b&&b.text)dialogueBox(b.who,b.text,smooth(Math.min(1,beatT*4)))
  let hint=coarse?'Toca para continuar':'Clic, espacio o E para continuar'
  label(hint,W*.94,H-12,10,'#e8c7dcaa',0,'right',1)
 }
@@ -823,6 +856,13 @@ function render(){
  }
  for(let f of fx){c.globalAlpha=1-f.age/.57;box(f.x,f.y,3,3,f.col)}
  c.globalAlpha=1
+ if(trans){
+  let p=trans.phase==='out'?trans.t/trans.dur:1-trans.t/trans.dur
+  let a=smooth(limit(p))
+  c.save();c.globalAlpha=a;box(0,0,W,H,'#090418');c.restore()
+  let ha=a>.25?(a-.25)/.75:0
+  if(ha>0){c.save();c.globalAlpha=ha;glow(W/2,H*.5,52+sin(t*4)*6,'#ff7ea866');heart(W/2,H*.5,1.25+sin(t*5)*.1,true);c.restore()}
+ }
 }
 function frame(now){
  let dt=Math.min(.06,(now-last)*.001);last=now
