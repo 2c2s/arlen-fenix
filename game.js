@@ -8,7 +8,7 @@ const coarse=matchMedia('(pointer:coarse)').matches
 const SAVEKEY='arlen_fenix_save_v1'
 const playerX=()=>Math.min(166,W*.23)
 
-let mode='menu',nodeIdx=0,cpDist=0,beatIdx=0,caption=null,toast=null,reading=null,nearObj=null
+let mode='menu',nodeIdx=0,cpDist=0,beatIdx=0,caption=null,toast=null,reading=null,nearObj=null,spin=0,jumpBuf=0,land=0
 let data={secrets:[],letters:[],cpNode:0,cpDist:0,score:0},audio,on=true,beat=0,flash=0,last=0
 const totalSecrets=STORY.reduce((n,s)=>n+(s.secrets?s.secrets.length:0),0)
 
@@ -86,12 +86,12 @@ function burst(x,y,col,n){
  }}
 
 function enterNode(i,startDist=0){
- nodeIdx=i;clock=0;beatIdx=0;caption=null;nearObj=null;reading=null;air=vy=jumps=hurt=0;objects=[];fx=[]
+ nodeIdx=i;clock=0;beatIdx=0;caption=null;nearObj=null;reading=null;air=vy=jumps=hurt=spin=jumpBuf=land=0;objects=[];fx=[]
  let n=STORY[i]
  if(n.type==='play'){
-  mode='play';dist=startDist;cpDist=startDist;life=3
+  mode='play';dist=startDist;cpDist=startDist;life=3;hurt=.7
   objects=(n.objects||[]).map(([type,x,h,id])=>({type,x,h,id,used:false}))
-  for(let [x,h] of n.wisps||[])objects.push({type:'wisp',x,h,used:false})
+  for(let [x,h] of n.wisps||[])objects.push({type:'wisp',x,h,phase:x*.013,ox:0,oy:0,used:false})
   button('');pause.hidden=false;interactButton('')
   if(n.intro)toastMsg(n.intro)
   saveGame()
@@ -132,8 +132,10 @@ function freeze(){
 pause.onclick=freeze
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='play')freeze()})
 function jump(){
- if(mode!=='play'||jumps>=2)return
- vy=jumps?360:390;jumps++
+ if(mode!=='play')return
+ if(jumps>=2){jumpBuf=.14;return}
+ vy=jumps?355:370;jumps++
+ if(jumps===2)spin=1
  tone(jumps===1?245:369,.22,.06,0,850)
  burst(playerX(),Y-air-4,jumps===1?'#fd99ac':'#f8d596',8)
 }
@@ -185,10 +187,15 @@ function advance(dt){
  if(mode!=='play')return
  let n=STORY[nodeIdx]
  clock+=dt;music(n.act)
+ spin=Math.max(0,spin-dt*3.4);jumpBuf=Math.max(0,jumpBuf-dt);land=Math.max(0,land-dt*5)
  const speed=158+dist/240
  dist+=dt*speed;hurt=Math.max(0,hurt-dt)
- air+=vy*dt-375*dt*dt;vy-=750*dt
- if(air<=0){if(jumps)burst(playerX(),Y-2,'#b45c77',4);jumps=vy=air=0}
+ vy-=900*dt;air+=vy*dt
+ if(air<=0){
+  if(jumps){burst(playerX(),Y-2,'#b45c77',5);land=1}
+  air=vy=jumps=spin=0
+  if(jumpBuf){jumpBuf=0;jump()}
+ }
  for(let p of n.checkpoints||[]){
   if(dist>=p&&cpDist<p){cpDist=p;data.cpNode=nodeIdx;data.cpDist=p;saveGame();toastMsg('Farol encendido · progreso guardado');tone(587,.3,.07);tone(880,.5,.06,.1)}
  }
@@ -208,10 +215,13 @@ function advance(dt){
    }
   }else if(o.type==='letter'){
    if(Math.abs(dx)<36&&air<110)nearObj=o
-  }else if(o.type==='wisp'&&!hurt&&Math.abs(dx)<20&&air<o.h){
-   life--;hurt=1.4;tone(218,.5,.19,0,54)
-   burst(playerX(),Y-air-28,'#ff1649',18)
-   if(!life){mode='lost';pause.hidden=true;failTime=0;button('Reintentar',58);return}
+  }else if(o.type==='wisp'){
+   o.ox=sin(t*1.7+o.phase)*5;o.oy=sin(t*3.2+o.phase)*6
+   if(!hurt&&Math.hypot(o.x+o.ox-dist,o.h+o.oy-(air+24))<21){
+    life--;hurt=1.4;tone(218,.5,.19,0,54)
+    burst(playerX()+o.ox,Y-o.h-o.oy,'#ff1649',18)
+    if(!life){mode='lost';pause.hidden=true;failTime=0;button('Reintentar',58);return}
+   }
   }
  }
  if(!nearObj||Math.abs(nearObj.x-dist)>40)nearObj=null
@@ -311,52 +321,56 @@ function drawProps(node){
   }
  }
 }
+function wrapText(str,maxW,fs){
+ c.font='bold '+fs+'px p,monospace'
+ let lines=[],cur=''
+ for(let q of String(str).split(' ')){
+  if(c.measureText(cur+' '+q).width>maxW&&cur){lines.push(cur);cur=q}else cur=cur?cur+' '+q:q
+ }
+ if(cur)lines.push(cur)
+ return lines
+}
+function drawLines(lines,x,y,fs,gap,color='#fff2e2',max=4){
+ for(let i=0;i<Math.min(lines.length,max);i++)label(lines[i],round(x),round(y+i*gap),fs,color,1,'left',2)
+}
 function dialogueBox(who,text,alpha=1){
  if(!text)return
  c.save();c.globalAlpha=alpha
- let x=W*.08,w=W*.84,y=H*.72,h=H*.22
- framePanel(x,y,w,h,'#100922ee','#9776bc')
+ let x=W*.06,w=W*.88,y=H*.66,h=H*.30
+ framePanel(x,y,w,h,'#100922f2','#9776bc')
+ let fs=Math.max(11,Math.min(15,round(W/34))),gap=round(fs*1.48)
  if(who){
-  let px=x+26,py=y+h/2-4
-  c.save();c.beginPath();c.rect(px-22,y+6,44,h-12);c.clip()
-  portrait(who,STORY[nodeIdx]&&STORY[nodeIdx].beats?(STORY[nodeIdx].beats[beatIdx]||{}).mood:'calm',px,py,1.15)
+  let px=x+28,py=y+h/2
+  c.save();c.beginPath();c.rect(px-22,y+8,44,h-16);c.clip()
+  portrait(who,STORY[nodeIdx]&&STORY[nodeIdx].beats?(STORY[nodeIdx].beats[beatIdx]||{}).mood:'calm',px,py,1.2)
   c.restore()
-  label(who==='alex'?'Alex':'Arlen',px,y+14,10,'#ff9db4',1)
+  label(who==='alex'?'Alex':'Arlen',px,y+16,10,'#ff9db4',0)
  }
- let tx=who?x+58:x+16,tw=who?w-74:w-32
- let max=Math.floor((clock-(caption?caption.start:0))*30)
- let str=caption?text:text
- let chars=caption?Math.min(str.length,Math.floor(caption.age*30)):str.length
- if(who&&!caption){let b=STORY[nodeIdx].beats[beatIdx];chars=Math.min(str.length,Math.floor(Math.max(0,clock-b.at)*30))}
- let words=str.slice(0,chars).split(' '),lines=[],cur=''
- c.font='bold 13px p,monospace'
- for(let w0 of words){if(c.measureText(cur+' '+w0).width>tw&&cur){lines.push(cur);cur=w0}else cur=cur?cur+' '+w0:w0}
- if(cur)lines.push(cur)
- let fs=Math.min(14,W/36),start=y+18
- for(let i=0;i<Math.min(lines.length,3);i++)label(lines[i],tx,start+i*(fs+5),fs,'#fff2e2',1,'left',2)
+ let tx=who?x+60:x+18,tw=who?w-76:w-36
+ let b=STORY[nodeIdx].beats[beatIdx],chars=Math.min(text.length,Math.floor(Math.max(0,clock-b.at)*32))
+ let lines=wrapText(text.slice(0,chars),tw,fs)
+ drawLines(lines,tx,y+22,fs,gap,'#fff2e2',4)
  c.restore()
 }
 function captionBox(){
  if(!caption)return
- let x=W*.1,w=W*.8,y=H*.11,h=H*.13
- framePanel(x,y,w,h,'#100922dd','#ff9db4')
- label(caption.who==='alex'?'Alex':'Arlen',x+14,y+15,11,'#ff9db4',1,'left')
- let words=caption.text.slice(0,Math.min(caption.text.length,Math.floor(caption.age*30))).split(' '),lines=[],cur=''
- c.font='bold 13px p,monospace'
- for(let q of words){if(c.measureText(cur+' '+q).width>w-28&&cur){lines.push(cur);cur=q}else cur=cur?cur+' '+q:q}
- if(cur)lines.push(cur)
- let fs=Math.min(14,W/36)
- for(let i=0;i<Math.min(lines.length,3);i++)label(lines[i],x+12,y+32+i*(fs+4),fs,'#fff2e2',1,'left',2)
+ let x=W*.08,w=W*.84,y=H*.1,h=H*.17
+ framePanel(x,y,w,h,'#100922e8','#ff9db4')
+ let fs=Math.max(11,Math.min(15,round(W/34))),gap=round(fs*1.45)
+ label(caption.who==='alex'?'Alex':'Arlen',x+14,y+14,10,'#ff9db4',0,'left')
+ let chars=Math.min(caption.text.length,Math.floor(caption.age*32))
+ let lines=wrapText(caption.text.slice(0,chars),w-28,fs)
+ drawLines(lines,x+12,y+32,fs,gap,'#fff2e2',3)
 }
 function hud(node){
  let x=round(W*.05),w=Math.min(155,W*.28)
- label('Recuerdos de Arlen',x,26,13,'#fff2fa',1,'left')
- label(love()+'%',x+w+7,43,13,'#ff86aa',1,'left')
- box(x-2,37,w+4,14,'#f8b3d5');box(x-1,38,w+2,12,ink)
- box(x+1,40,(w-2)*love()/100,8,'#f6235c');box(x+1,40,(w-2)*love()/100,3,'#ff8da5')
+ label('Recuerdos de Arlen',x,25,12,'#fff2fa',1,'left',2)
+ label(love()+'%',x+w+7,43,12,'#ff86aa',1,'left',2)
+ box(x-2,36,w+4,14,'#f8b3d5');box(x-1,37,w+2,12,ink)
+ box(x+1,39,(w-2)*love()/100,8,'#f6235c');box(x+1,39,(w-2)*love()/100,3,'#ff8da5')
  for(let i=0;i<3;i++)heart(x+8+i*21,67,1.25,i<life)
- label('Secretos  '+data.secrets.length+'/'+totalSecrets,W*.95,26,12,'#ffd69e',1,'right')
- label(ACTS[node.act],W*.95,43,11,'#ffb3d5',1,'right')
+ label('Secretos  '+data.secrets.length+'/'+totalSecrets,W*.95,25,12,'#ffd69e',1,'right',2)
+ label(ACTS[node.act],W*.95,43,11,'#ffb3d5',1,'right',2)
  let width=W*.46,a=(W-width)/2
  box(a,H-16,width,4,'#493556');box(a,H-16,width*dist/node.len,4,'#e32e63')
  heart(a+width*dist/node.len,H-14,1.1)
@@ -380,32 +394,28 @@ function drawScene(node){
 function drawPlay(node){
  drawBG(node.bg,node)
  if(node.fadeWarm){let f=smooth((dist-2500)/2000)*.4;c.save();c.globalAlpha=f;box(0,0,W,H,'#202b3d');c.restore()}
- for(let p of node.checkpoints||[]){let sx=p-dist;if(sx>-40&&sx<W+40)lantern(sx,Y-50,dist>=p)}
+ for(let p of node.checkpoints||[]){let sx=p-dist;if(sx>-40&&sx<W+40)lantern(sx,Y-(node.boat?42:50),dist>=p)}
  for(let sec of node.secrets||[]){
   if(data.secrets.includes(sec.id))continue
   let sx=sec.x-dist
   if(sx>-30&&sx<W+30){glow(sx,Y-sec.h,22,'#ffd69e55');jewel(sx,Y-sec.h,6,'#ffd69e');star(sx,Y-sec.h,2,'#fff2e2')}
  }
- let px=playerX()
+ let px=playerX(),row=t*3.2+dist*.012
  for(let o of objects){
   let a=px+o.x-dist
-  if(o.used||a<-40||a>W+40)continue
+  if(o.used||a<-50||a>W+50)continue
   if(o.type==='heart')heart(a,Y-o.h+sin(t*4+o.x)*2,1.38)
   else if(o.type==='letter')letterObject(a,Y-o.h+sin(t*3)*1.5,Math.abs(o.x-dist)<40)
-  else{
-   // Olvidos: sombras flotantes en lugar de monstruos
-   let bob=sin(t*5+o.x*.01)*4
-   glow(a,Y-o.h+bob,18,'#7a4b8a66')
-   oval(a,Y-o.h+bob,10,8,'#130b22');oval(a,Y-o.h+bob-2,7,6,'#3a1f4d')
-   box(a-3,Y-o.h+bob-3,2,2,'#ff6b8a');box(a+2,Y-o.h+bob-3,2,2,'#ff6b8a')
-  }
+  else wisp(a,Y-o.h,o.phase)
  }
  let mood=node.player==='alex'?(dist>3200?'numb':'calm'):(dist>3800?'cry':'calm')
+ let blink=hurt>0&&Math.floor(hurt*12)%2?.45:1
  if(node.boat){
-  boat(px,Y-air*.7-vy*.008,limit(vy/1400+.5)-.05,t*3.2+dist*.01)
-  character(node.player,px,Y-air*.7-9,.48,true,{pose:'row',mood,alpha:hurt>0&&Math.floor(hurt*12)%2?.45:1})
+  let by=Y-air-10+sin(t*2.4)*2
+  boat(px,by,sin(t*2.1)*.025+limit(-vy/1200)*.05,row)
+  character(node.player,px,air+6+sin(t*2.4)*2,.55,false,{pose:'row',row,spin,mood,alpha:blink})
  }else{
-  character(node.player,px,air,.61,true,{mood,alpha:hurt>0&&Math.floor(hurt*12)%2?.45:1})
+  character(node.player,px,air,.61,true,{spin,land,mood,alpha:blink})
  }
  if(nearObj&&!nearObj.used){
   let sx=px+nearObj.x-dist
@@ -418,16 +428,17 @@ function drawPlay(node){
  if(mode==='pause'){box(0,0,W,H,'#0a061bad');label('Pausa',W/2,H*.4,Math.min(34,W/12),'#ff6989',3)}
 }
 function drawLetter(){
- box(0,0,W,H,'#070512d8')
- let w=Math.min(W*.76,460),h=Math.min(H*.66,260),x=(W-w)/2,y=(H-h)/2
+ box(0,0,W,H,'#070512e0')
+ let w=Math.min(W*.78,470),h=Math.min(H*.72,280),x=(W-w)/2,y=(H-h)/2
  framePanel(x,y,w,h,'#f4e3c6','#8b5570')
- label(reading.title,W/2,y+24,Math.min(18,W/22),'#7c2047',0)
- box(x+24,y+38,w-48,1,'#c49a7a')
- let fs=Math.min(14,W/38),ly=y+58
+ label(reading.title,W/2,y+24,Math.max(13,Math.min(18,round(W/26))),'#7c2047',0)
+ box(x+24,y+40,w-48,1,'#c49a7a')
+ let fs=Math.max(12,Math.min(15,round(W/34))),gap=round(fs*1.5),ly=y+60
  for(let line of reading.lines){
-  let words=line.split(' '),cur=''
-  for(let q of words){if(c.measureText(cur+' '+q).width>w-56&&cur){label(cur,x+28,ly,fs,'#3a2238',0,'left',0);ly+=fs+7;cur=q}else cur=cur?cur+' '+q:q}
-  if(cur){label(cur,x+28,ly,fs,'#3a2238',0,'left',0);ly+=fs+11}
+  for(let l of wrapText(line,w-56,fs)){
+   label(l,round(x+28),round(ly),fs,'#3a2238',0,'left',0);ly+=gap
+  }
+  ly+=round(gap*.45)
  }
  label(coarse?'Toca para seguir':'Espacio / E para seguir',W/2,y+h-18,11,'#8b5570',0)
 }

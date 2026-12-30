@@ -33,15 +33,17 @@ function limb(x,y,a,b,u,v,col,w){
  for(let k of [w,w-3]){let p=k===w?ink:col;rod(x,y,a,b,k,p);rod(a,b,u,v,k,p)}
 }
 function label(str,x,y,size,color=P.cream,depth=1,align='center',edge=3){
- c.save();c.textAlign=align;c.textBaseline='middle';c.font='bold '+size+'px p,monospace';c.lineJoin='round';c.lineWidth=edge;c.strokeStyle='#140820'
- let lines=String(str).split('\n'),gap=size*1.25,first=y-(lines.length-1)*gap/2
+ c.save();c.textAlign=align;c.textBaseline='middle';c.font='bold '+size+'px p,monospace';c.lineJoin='miter';c.lineWidth=edge;c.strokeStyle='#140820'
+ let lines=String(str).split('\n'),gap=round(size*1.3),first=round(y-(lines.length-1)*gap/2),rx=round(x)
  for(let i=0;i<lines.length;i++){
   let ly=first+i*gap
-  if(depth){c.strokeText(lines[i],x,ly+depth);c.fillStyle='#7c2047';c.fillText(lines[i],x,ly+depth)}
-  c.strokeText(lines[i],x,ly);c.fillStyle=color;c.fillText(lines[i],x,ly)
+  if(depth){c.strokeText(lines[i],rx,ly+depth);c.fillStyle='#7c2047';c.fillText(lines[i],rx,ly+depth)}
+  if(edge)c.strokeText(lines[i],rx,ly)
+  c.fillStyle=color;c.fillText(lines[i],rx,ly)
  }
  c.restore()
 }
+const blinking=(phase=0)=>((t+phase)%3.9)<.12
 function heart(x,y,s,lit=true){
  c.save();c.translate(round(x),round(y));c.scale(s,s)
  if(lit)glow(0,0,17,'#ff1e50bb')
@@ -256,22 +258,55 @@ function bgShore(dawn=true){
 // Barco, remos, olas y partículas.
 function boat(x,y,tilt=0,row=0,lantern=true){
  c.save();c.translate(round(x),round(y));c.rotate(tilt)
- poly(ink,-42,-2,42,-2,32,13,-32,13)
- poly('#3b2440',-40,0,40,0,30,11,-30,11)
- box(-38,-2,76,2,'#8b5570');box(-26,4,52,1,'#5e3752')
- for(let i=-28;i<28;i+=14)box(i,2,1,7,'#291936')
- // Remo con ciclo de remado
- let a=sin(row)*.55
- c.save();c.translate(10,-1);c.rotate(.3+a)
- rod(0,0,36,15,3,'#2b1a30');rod(0,0,36,15,1,'#c08a68')
- poly('#e0ab80',32,12,44,13,45,22,34,20)
+ // Estela detrás del casco
+ for(let i=0;i<8;i++){
+ let wx=-42-i*11,wy=10+sin(t*4+i)*2
+ box(wx,wy,round(7-i*.6),1,i<4?'#c7e2f2aa':'#c7e2f255')
+ }
+ poly(ink,-43,-2,43,-2,32,14,-32,14)
+ poly('#3b2440',-41,0,41,0,30,12,-30,12)
+ box(-39,-2,78,2,'#a46882');box(-27,4,54,1,'#5e3752')
+ for(let i=-28;i<28;i+=14)box(i,2,1,8,'#291936')
+ box(-36,9,72,1,'#24152f')
+ // Remo con ciclo de remado sincronizado con los brazos
+ let a=sin(row)*.52
+ c.save();c.translate(12,-15+sin(row)*4);c.rotate(.28+a)
+ rod(0,0,38,16,3,'#2b1a30');rod(0,0,38,16,1,'#c08a68')
+ poly('#e0ab80',34,13,46,14,47,23,36,21)
  c.restore()
  if(lantern){
- let lx=-28
- box(lx,-18,2,17,'#2b1a30');box(lx-3,-26,8,9,'#2b1a30');box(lx-1,-24,4,5,'#ffd69e')
- glow(lx+1,-21,26,'#ffbe7b80')
+ let lx=-30
+ box(lx,-19,2,18,'#2b1a30');box(lx-3,-27,8,9,'#2b1a30');box(lx-1,-25,4,5,'#ffd69e')
+ glow(lx+1,-22,28,'#ffbe7b80')
  }
+ let dip=sin(row)>.72
+ if(dip)for(let i=0;i<4;i++)box(30+i*3,20-Math.abs(sin(t*9+i))*6,2,2,'#c7e2f2aa')
  c.restore()
+}
+function wisp(x,y,phase=0){
+ let bob=sin(t*3.2+phase)*6,dx=sin(t*1.7+phase)*5
+ c.save();c.translate(round(x+dx),round(y+bob))
+ glow(0,0,26,'#7a3c8c66')
+ // Alas de polilla con aleteo
+ let flap=sin(t*9+phase)*5
+ for(let s of [-1,1]){
+  c.save();c.scale(s,1)
+  poly('#3b1d52',4,-3,18,-13-flap,21,-3-flap*.4,14,6,4,4)
+  poly('#5d2c6d',6,-3,16,-10-flap,18,-3-flap*.3,12,3)
+  box(16,-7-flap*.7,2,2,'#ff9db4')
+  c.restore()
+ }
+ // Cola de humo
+ for(let i=0;i<5;i++){
+ let yy=7+i*4,xx=sin(t*4+i+phase)*5
+ box(xx-3+i*.4,yy,6-i,2,'#2a1740aa')
+ }
+ oval(0,0,10,10,'#0d081a');oval(0,-2,8,8,'#3a1f4d')
+ poly('#241238',-10,-3,-7,-15,-2,-8,3,-17,7,-8,10,-4)
+ box(-4,-3,2,2,'#ff6b8a');box(3,-3,2,2,'#ff6b8a')
+ box(-3,-6,1,1,'#ffd69e');box(4,-6,1,1,'#ffd69e')
+ c.restore()
+ return {x:x+dx,y:y+bob}
 }
 function emberField(n,alpha=1){
  c.save();c.globalAlpha=alpha
@@ -334,7 +369,8 @@ function arlenHead(mood='calm',sleep=0){
  c.save();c.scale(a,1)
  oval(16,-61,3,4,ink);oval(16,-61,2,3,shade)
  box(10,-59,4,2,'#e88b96');box(4,-69,4,1,'#5a2440');box(8,-68,4,1,'#5a2440')
- let eye=round((1-smooth(d))*6)
+ let eye=blinking(1.3)?0:round((1-smooth(d))*6)
+ if(eye===0)box(5+a*2,-60,6,1,ink)
  if(eye>1){
  box(5+a*2,-60-eye,5,1+eye,ink);box(11,-60-eye,1,1,ink)
  if(eye>3){box(6+a*2,-62,3,2,'#61314a');box(6+a*2,-60-eye,2,2,'#fff5ee')}
@@ -359,7 +395,8 @@ function alexHead(mood='calm',sleep=0){
  c.save();c.scale(a,1)
  oval(17,-61,3,4,ink);oval(17,-61,2,3,shade)
  box(10,-59,5,2,'#f49d9e');box(4,-69,4,1,'#642a40');box(8,-68,4,1,'#642a40')
- let eye=round((1-smooth(sleep))*7)
+ let eye=blinking(.4)?0:round((1-smooth(sleep))*7)
+ if(eye===0)box(5+a*2,-60,6,1,ink)
  if(eye>2){box(5+a*2,-60-eye,6,1+eye,ink);box(11,-60-eye,1,1,ink)
  box(6+a*2,-62,4,2,'#61314a');box(6+a*2,-60-eye,2,2,'#fff5ee');box(9+a*2,-63,1,1,'#ff99a7')}
  c.restore()}
@@ -373,25 +410,28 @@ function alexHead(mood='calm',sleep=0){
 }
 function character(who,x,y,z,running=false,opt={}){
  const pose=opt.pose||'stand',mood=opt.mood||'calm',t0=opt.phase||0
- const isA=who==='alex'
- const wave=running?t*15:0,up=opt.air>0&&running
- const bob=running&&!up?-Math.abs(sin(wave))*4:sin(t*3+t0)*1.4
+ const isA=who==='alex',seated=pose==='row'||pose==='sit'
+ const wave=running?t*15:0,up=opt.air>0&&running&&!seated
+ const bob=seated?sin(t*2.2+t0)*1.2:running&&!up?-Math.abs(sin(wave))*4:sin(t*3+t0)*1.4
  const slump=mood==='numb'||mood==='sad'?4:0
- c.save();c.translate(round(x),Y);oval(0,1,round(z*24),3,'#090414')
- if(pose==='sit')c.translate(0,-round(y));else c.translate(0,-round(y))
- c.scale(z,z)
+ c.save();c.translate(round(x),Y);if(!seated)oval(0,1,round(z*24),3,'#090414')
+ c.translate(0,-round(y))
+ let sq=opt.land||0
+ c.scale(z*(1+sq*.06),z*(1-sq*.09))
+ if(opt.spin){c.translate(0,-30);c.rotate(-PI*2*(1-opt.spin));c.translate(0,30)}
  if(opt.alpha)c.globalAlpha=opt.alpha
  if(running&&pose==='stand')c.translate(0,round(bob))
- // Piernas
- for(let side of [-1,1]){
+ // Piernas (quietas y recogidas cuando va sentado en el barco)
+ if(!seated)for(let side of [-1,1]){
  let stride=up?side*.84:running?sin(wave)*side:0
  let lx=side*6+stride*16,bend=up?(side>0?11:5):Math.max(0,-side*cos(wave))*10
  let knee=side*6+stride*7+(running?7:0),b=-17+bob-bend*.5
  limb(side*5,-29+bob+slump,knee,b,lx,-5-bend,isA?light:'#3a2444',11)
  box(lx-5,-7-bend,15,7,ink);box(lx-3,-6-bend,10,3,'#5d3d60');box(lx-4,-2-bend,14,1,rim)
  }
- c.translate(running?3:0,round(bob+slump))
- if(running)c.rotate(.09)
+ c.translate(running&&!seated?3:0,round(bob+slump))
+ if(running&&!seated)c.rotate(.09)
+ if(seated)c.rotate(opt.row!=null?sin(opt.row)*.06+.04:.03)
  if(isA){
  // Bufanda roja con física de arrastre
  for(let i=8;i<58;i++){
@@ -420,7 +460,8 @@ function character(who,x,y,z,running=false,opt={}){
  for(let a of [1,-1]){
  let hand,hy
  if(pose==='row'){
- hand=a*16;hy=-34+sin(t*3.2+a)*7
+ let cycle=opt.row!=null?opt.row:t*3.2
+ hand=a<0?a*16:a*18;hy=-34+sin(cycle+(a<0?PI:0))*8
  limb(a*11,-44,a*15,-37,hand,hy,isA?'#2e203e':'#4a3056',10)
  }else if(pose==='reach'){
  hand=a*18;hy=-58+sin(t*2)*3
